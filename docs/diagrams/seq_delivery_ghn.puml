@@ -1,0 +1,77 @@
+@startuml
+autonumber
+skinparam shadowing false
+title Sequence Diagram 3: Điều phối Giao vận GHN & Hoàn kho (2 Bước - 2 Chiều)
+
+actor "NV Điều phối Đơn\n<<Primary>>" as Staff
+participant "API Gateway\n(Port 8000)" as Gateway
+participant "Delivery Service\n(Port 8005)" as DeliverySvc
+database "Delivery DB\n(PostgreSQL)" as DelivDB
+actor "Hệ thống GHN\n<<Supporting>>" as GHN
+participant "Order Service\n(Port 8003)" as OrderSvc
+participant "Product Service\n(Port 8002)" as ProductSvc
+
+== BƯỚC 1: TÍNH CƯỚC & TẠO VẬN ĐƠN GHN (CHIỀU ĐI) ==
+
+Staff -> Gateway : POST /api/v1/deliveries/shipments\n(Bearer JWT | Body: order_id, weight_gram...)
+activate Gateway
+Gateway -> Gateway : Giải mã JWT lấy perm_product\nKiểm tra: perm_product % 29 == 0 (Quyền 4002)
+
+alt Không đủ quyền hoặc Token không hợp lệ
+    Gateway --> Staff : 403 Forbidden / 401 Unauthorized
+else Hợp lệ
+    Gateway -> DeliverySvc : Chuyển tiếp yêu cầu + Header X-User-Id
+    activate DeliverySvc
+
+    DeliverySvc -> OrderSvc : GET /internal/v1/orders/{order_id}\n(Header: X-Internal-Key)
+    activate OrderSvc
+    OrderSvc --> DeliverySvc : 200 OK (status: PAID/PACKING, receiver_name,\nreceiver_phone, shipping_address, to_district_id, to_ward_code)
+    deactivate OrderSvc
+
+    DeliverySvc -> GHN : POST /v2/shipping-order/fee (Tính cước thực tế)
+    GHN --> DeliverySvc : 200 OK (total_fee)
+
+    DeliverySvc -> GHN : POST /v2/shipping-order/create (Tạo vận đơn)
+    GHN --> DeliverySvc : 200 OK (order_code: "L3A89X")
+
+    DeliverySvc -> DelivDB : INSERT shipments (tracking_code, shipping_fee,\nstatus: READY_TO_PICK)
+    activate DelivDB
+    DelivDB --> DeliverySvc : OK (shipment_id)
+    deactivate DelivDB
+
+    DeliverySvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/delivery-status\n(Header: X-Internal-Key | Body: status = "SHIPPING", tracking_code)
+    OrderSvc --> DeliverySvc : 200 OK
+
+    DeliverySvc --> Gateway : 201 Created (shipment_id, tracking_code, shipping_fee)
+    deactivate DeliverySvc
+    Gateway --> Staff : 201 Created
+end
+deactivate Gateway
+
+== BƯỚC 2: ĐỒNG BỘ HÀNH TRÌNH & HOÀN HÀNG (CHIỀU VỀ - WEBHOOK) ==
+
+GHN -> Gateway : POST /api/v1/deliveries/ghn-webhook\n(Body: OrderCode, Status)
+activate Gateway
+Gateway -> DeliverySvc : Chuyển tiếp Webhook (Verify GHN Token)
+activate DeliverySvc
+
+alt Giao hàng thành công (Status == "delivered")
+    DeliverySvc -> DelivDB : UPDATE shipments SET status = 'DELIVERED'
+    DeliverySvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/delivery-status\n(Header: X-Internal-Key | Body: status = "DELIVERED")
+    OrderSvc --> DeliverySvc : 200 OK
+else Giao thất bại / Hoàn hàng (Status == "returned")
+    DeliverySvc -> DelivDB : UPDATE shipments SET status = 'RETURNED'
+    DeliverySvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/delivery-status\n(Header: X-Internal-Key | Body: status = "RETURNED")
+    activate OrderSvc
+    OrderSvc -> OrderSvc : Đổi đơn sang CANCELLED\n(cancel_reason = "GHN Returned")
+    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/restock\n(Header: X-Internal-Key | Cộng trả total_stock)
+    ProductSvc --> OrderSvc : 200 OK
+    OrderSvc --> DeliverySvc : 200 OK
+    deactivate OrderSvc
+end
+
+DeliverySvc --> Gateway : 200 OK {"message": "Webhook received"}
+deactivate DeliverySvc
+Gateway --> GHN : 200 OK
+deactivate Gateway
+@enduml

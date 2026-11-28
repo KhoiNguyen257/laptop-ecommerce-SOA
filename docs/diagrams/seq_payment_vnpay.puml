@@ -1,0 +1,78 @@
+@startuml
+autonumber
+skinparam shadowing false
+title Sequence Diagram 2: Thanh toán VNPay & Đối soát IPN (2 Bước - 2 Chiều)
+
+actor "Khách mua hàng\n<<Primary>>" as Customer
+participant "API Gateway\n(Port 8000)" as Gateway
+participant "Payment Service\n(Port 8004)" as PaymentSvc
+database "Payment DB\n(PostgreSQL)" as PayDB
+actor "VNPay Sandbox\n<<Supporting>>" as VNPay
+participant "Order Service\n(Port 8003)" as OrderSvc
+participant "Product Service\n(Port 8002)" as ProductSvc
+
+== BƯỚC 1: KHỞI TẠO GIAO DỊCH THANH TOÁN (CHIỀU ĐI) ==
+
+Customer -> Gateway : POST /api/v1/payments/create\n(Bearer JWT | Body: order_id)
+activate Gateway
+Gateway -> Gateway : Giải mã JWT lấy perm_product\nKiểm tra: perm_product % 17 == 0 (Quyền 3001)
+
+alt Không đủ quyền hoặc Token không hợp lệ
+    Gateway --> Customer : 403 Forbidden / 401 Unauthorized
+else Hợp lệ
+    Gateway -> PaymentSvc : Chuyển tiếp yêu cầu + Header X-User-Id
+    activate PaymentSvc
+
+    PaymentSvc -> OrderSvc : GET /internal/v1/orders/{order_id}\n(Header: X-Internal-Key)
+    activate OrderSvc
+    OrderSvc --> PaymentSvc : 200 OK (status: PENDING_PAYMENT, total_amount)
+    deactivate OrderSvc
+
+    PaymentSvc -> PayDB : INSERT transactions (status: INITIATED, vnp_txn_ref)
+    activate PayDB
+    PayDB --> PaymentSvc : OK (transaction_id)
+    deactivate PayDB
+
+    PaymentSvc -> PaymentSvc : Tạo chữ ký HMAC-SHA512 (vnp_SecureHash)\n& Build URL VNPay Sandbox
+    PaymentSvc --> Gateway : 200 OK (transaction_id, payment_url)
+    deactivate PaymentSvc
+    Gateway --> Customer : 200 OK (Chuyển hướng sang cổng VNPay)
+end
+deactivate Gateway
+
+Customer -> VNPay : Thực hiện thanh toán trên cổng VNPay Sandbox
+
+== BƯỚC 2: ĐỐI SOÁT IPN & CHỐT / HOÀN TÁC (CHIỀU VỀ) ==
+
+VNPay -> Gateway : GET /api/v1/payments/vnpay-ipn\n(vnp_TxnRef, vnp_ResponseCode, vnp_SecureHash...)
+activate Gateway
+Gateway -> PaymentSvc : Chuyển tiếp Webhook (Không check JWT)
+activate PaymentSvc
+
+PaymentSvc -> PaymentSvc : Xác thực chữ ký HMAC-SHA512\n& Kiểm tra Idempotency (Tránh xử lý trùng)
+
+alt Sai chữ ký bảo mật (Chống giả mạo)
+    PaymentSvc --> Gateway : 200 OK {"RspCode": "97", "Message": "Invalid Signature"}
+else Chữ ký hợp lệ & Thành công (vnp_ResponseCode == "00")
+    PaymentSvc -> PayDB : UPDATE transactions SET status = 'SUCCESS',\nraw_callback_payload = JSONB
+    PaymentSvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/payment-status\n(Header: X-Internal-Key | Body: status = "PAID")
+    activate OrderSvc
+    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/commit\n(Header: X-Internal-Key | Trừ kho vĩnh viễn)
+    ProductSvc --> OrderSvc : 200 OK
+    OrderSvc --> PaymentSvc : 200 OK
+    deactivate OrderSvc
+    PaymentSvc --> Gateway : 200 OK {"RspCode": "00", "Message": "Confirm Success"}
+else Chữ ký hợp lệ & Thất bại / Quá hạn
+    PaymentSvc -> PayDB : UPDATE transactions SET status = 'FAILED',\nraw_callback_payload = JSONB
+    PaymentSvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/payment-status\n(Header: X-Internal-Key | Body: status = "FAILED")
+    activate OrderSvc
+    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/release\n(Header: X-Internal-Key | Nhả kho tạm giữ)
+    ProductSvc --> OrderSvc : 200 OK
+    OrderSvc --> PaymentSvc : 200 OK
+    deactivate OrderSvc
+    PaymentSvc --> Gateway : 200 OK {"RspCode": "00", "Message": "Confirm Failed"}
+end
+deactivate PaymentSvc
+Gateway --> VNPay : Trả mã phản hồi IPN
+deactivate Gateway
+@enduml
