@@ -1,0 +1,113 @@
+@startuml
+skinparam shadowing false
+title Quy trình Đặt mua Laptop 2 Bước - 2 Chiều (Bản chuẩn)
+
+|Khách mua hàng|
+start
+:[BƯỚC 1 - Chiều đi] Chọn laptop & Gửi yêu cầu đặt hàng;
+
+|Hệ thống Nội bộ (Gateway / Order / Product)|
+:Xác thực JWT & Kiểm tra perm_product % 7 == 0 (Quyền 2001);
+:Kiểm tra tồn kho khả dụng (total_stock - reserved_stock);
+
+if (Đủ hàng?) then (Không)
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :Trả lỗi 409 Conflict (INSUFFICIENT_STOCK);
+  |Khách mua hàng|
+  :Nhận thông báo hết hàng;
+  stop
+else (Có)
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :Tạm giữ tồn kho (Tăng reserved_stock);
+  :Tạo đơn PENDING_PAYMENT\n(Đóng băng snapshot giá, cấu hình & địa chỉ GHN);
+endif
+
+|Khách mua hàng|
+:Gửi yêu cầu thanh toán\n(Chỉ gửi order_id, KHÔNG gửi amount);
+
+|Hệ thống Nội bộ (Payment)|
+:Xác thực JWT (perm_product % 17 == 0);
+:Gọi GET /internal/v1/orders/{id} (X-Internal-Key)\nlấy total_amount gốc & xác thực chủ đơn;
+
+|Hệ thống Nội bộ (Gateway / Order / Product)|
+:Trả về total_amount gốc & xác nhận PENDING_PAYMENT;
+
+|Hệ thống Nội bộ (Payment)|
+:Tạo giao dịch INITIATED & Ký chữ ký HMAC-SHA512;
+:Trả về URL chuyển hướng thanh toán VNPay;
+
+|Khách mua hàng|
+:Thực hiện thanh toán trên cổng VNPay;
+
+|VNPay Sandbox (Supporting)|
+:Xử lý giao dịch thanh toán thực tế;
+:[BƯỚC 2 - Chiều về] Gửi IPN Callback\nkèm chữ ký vnp_SecureHash;
+
+|Hệ thống Nội bộ (Payment)|
+:Xác thực chữ ký bảo mật (Checksum);
+
+if (Thanh toán hợp lệ & thành công?) then (Thất bại / Quá hạn)
+  |Hệ thống Nội bộ (Payment)|
+  :Cập nhật giao dịch FAILED\n& Gọi PATCH /internal/v1/orders/{id}/payment-status;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :[Chiều ngược - Rollback] Đổi đơn sang CANCELLED;
+  :Nhả tồn kho tạm giữ (Giảm reserved_stock);
+  |Khách mua hàng|
+  :Nhận thông báo hủy đơn;
+  stop
+else (Thành công)
+  |Hệ thống Nội bộ (Payment)|
+  :Cập nhật giao dịch SUCCESS\n& Gọi PATCH /internal/v1/orders/{id}/payment-status;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :[Chiều chốt - Commit] Đổi đơn sang PAID;
+  :Trừ tồn kho vĩnh viễn\n(Giảm total_stock & reserved_stock);
+endif
+
+|NV Điều phối Đơn|
+:Kiểm tra laptop, đóng gói\n& gọi PATCH /api/v1/orders/{id}/pack (Prime 13);
+
+|Hệ thống Nội bộ (Gateway / Order / Product)|
+:Cập nhật trạng thái đơn sang PACKING;
+
+|NV Điều phối Đơn|
+:Gửi yêu cầu tạo vận đơn\nPOST /api/v1/deliveries/shipments (Prime 29);
+
+|Hệ thống Nội bộ (Delivery)|
+:Gọi GET /internal/v1/orders/{id} (X-Internal-Key)\nkiểm tra đơn PAID/PACKING & lấy địa chỉ GHN;
+
+|Hệ thống Nội bộ (Gateway / Order / Product)|
+:Xác nhận đơn hợp lệ & trả thông tin người nhận;
+
+|Hệ thống Nội bộ (Delivery)|
+:[Chiều đi] Gửi thông số kiện laptop sang GHN tạo vận đơn;
+
+|Hệ thống GHN (Supporting)|
+:Cấp mã vận đơn (tracking_code) & Tiến hành giao;
+
+|Hệ thống Nội bộ (Delivery)|
+:Lưu vận đơn (READY_TO_PICK)\n& Gọi PATCH đồng bộ trạng thái SHIPPING;
+
+|Hệ thống Nội bộ (Gateway / Order / Product)|
+:Cập nhật trạng thái đơn sang SHIPPING;
+
+|Hệ thống GHN (Supporting)|
+:[Chiều về] Gửi Webhook cập nhật kết quả giao hàng;
+
+|Hệ thống Nội bộ (Delivery)|
+if (Giao hàng thành công?) then (Thành công)
+  |Hệ thống Nội bộ (Delivery)|
+  :Cập nhật vận đơn DELIVERED\n& Gọi PATCH /internal/v1/orders/{id}/delivery-status;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :Hoàn tất đơn hàng (DELIVERED);
+else (Giao thất bại / Hoàn hàng)
+  |Hệ thống Nội bộ (Delivery)|
+  :Cập nhật vận đơn RETURNED\n& Gọi PATCH /internal/v1/orders/{id}/delivery-status;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :[Chiều ngược - Hoàn kho] Đổi đơn sang CANCELLED;
+  :Cộng trả lại total_stock vào kho;
+endif
+
+|Khách mua hàng|
+:Xem kết quả trạng thái đơn hàng;
+stop
+@enduml

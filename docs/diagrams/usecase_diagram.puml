@@ -1,0 +1,76 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam nodesep 20
+skinparam ranksep 60
+
+' === NHÓM PRIMARY ACTORS (BÊN TRÁI) ===
+actor "NV Kho & Sản phẩm\n<<Primary>>" as CatalogMgr
+actor "Khách mua hàng\n<<Primary>>" as Customer
+actor "NV Điều phối Đơn\n<<Primary>>" as OrderStaff
+actor "Quản trị Phân quyền\n<<Primary>>" as IAMAdmin
+
+' === HỆ THỐNG (Ở GIỮA) ===
+rectangle "Hệ thống Bán Laptop Trực tuyến (SOA)" {
+  package "1. Quản lý Sản phẩm & Kho (Dải 1000+)" {
+    usecase "UC01: Xem & Tìm kiếm Laptop" as UC01
+    usecase "UC02: Quản lý Cấu hình & Giá Laptop" as UC02
+    usecase "UC03: Quản lý Tồn kho & Giữ chỗ" as UC03
+  }
+  package "2. Quản lý Đơn hàng (Dải 2000+)" {
+    usecase "UC04: Đặt mua Laptop (2 bước)" as UC04
+    usecase "UC05: Theo dõi & Hủy đơn hàng" as UC05
+    usecase "UC06: Duyệt & Đóng gói đơn hàng" as UC06
+  }
+  package "3. Thanh toán Ủy thác (Dải 3000+)" {
+    usecase "UC07: Khởi tạo thanh toán VNPay" as UC07
+    usecase "UC08: Đối soát IPN & Chữ ký" as UC08
+  }
+  package "4. Điều phối Giao vận (Dải 4000+)" {
+    usecase "UC09: Tính cước & Tạo vận đơn GHN" as UC09
+    usecase "UC10: Đồng bộ trạng thái giao hàng" as UC10
+  }
+  package "5. Phụ trợ Phân quyền IAM (Dải 5000+)" {
+    usecase "UC11: Đăng nhập & Cấp phát JWT" as UC11
+    usecase "UC12: Cấu hình Quyền (Số nguyên tố)" as UC12
+  }
+}
+
+' === NHÓM SUPPORTING & OFFSTAGE ACTORS (BÊN PHẢI) ===
+actor "VNPay Sandbox\n<<Supporting>>" as VNPay
+actor "Bộ phận Kế toán\n<<Offstage>>" as Accountant
+actor "Hệ thống GHN\n<<Supporting>>" as GHN
+
+' === LIÊN KẾT PRIMARY ACTORS -> USE CASES ===
+CatalogMgr --> UC01
+CatalogMgr --> UC02
+CatalogMgr --> UC03
+CatalogMgr --> UC11
+
+Customer --> UC01
+Customer --> UC04
+Customer --> UC05
+Customer --> UC07
+Customer --> UC11
+
+OrderStaff --> UC01
+OrderStaff --> UC06
+OrderStaff --> UC09
+OrderStaff --> UC10
+OrderStaff --> UC11
+
+IAMAdmin --> UC11
+IAMAdmin --> UC12
+
+' === QUAN HỆ NỘI BỘ GIỮA CÁC USE CASE ===
+UC04 .up.> UC03 : <<include>>
+UC05 .up.> UC03 : <<include>>\n(Hoàn kho nếu hủy)
+
+' === LIÊN KẾT USE CASES <-> SUPPORTING / OFFSTAGE ACTORS ===
+UC07 --> VNPay : Gửi yêu cầu thanh toán
+UC08 <-- VNPay : IPN Callback (Chiều về)
+UC08 ..> Accountant : Chứng từ đối soát
+UC09 --> GHN : Tính phí & Tạo vận đơn
+UC10 <-- GHN : Webhook (Chiều về)
+@enduml

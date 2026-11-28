@@ -1,0 +1,73 @@
+@startuml
+autonumber
+skinparam shadowing false
+title Sequence Diagram 1: Đặt hàng, Giữ chỗ & Hoàn tác Tồn kho (2 Bước - 2 Chiều)
+
+actor "Khách mua hàng" as Customer
+participant "API Gateway\n(Port 8000)" as Gateway
+participant "Order Service\n(Port 8003)" as OrderSvc
+database "Order DB\n(PostgreSQL)" as OrderDB
+participant "Product Service\n(Port 8002)" as ProductSvc
+database "Product DB\n(MongoDB)" as ProductDB
+
+== BƯỚC 1: KHỞI TẠO ĐƠN HÀNG & TẠM GIỮ TỒN KHO (CHIỀU ĐI) ==
+
+Customer -> Gateway : POST /api/v1/orders\n(Bearer JWT, items, shipping_address)
+activate Gateway
+Gateway -> Gateway : Giải mã JWT lấy perm_product\nKiểm tra: perm_product % 7 == 0 (Quyền 2001)
+
+alt Không đủ quyền hoặc Token không hợp lệ
+    Gateway --> Customer : 403 Forbidden / 401 Unauthorized
+else Hợp lệ
+    Gateway -> OrderSvc : Chuyển tiếp yêu cầu + Header X-User-Id
+    activate OrderSvc
+
+    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/reserve\n(Header: X-Internal-Key | Body: order_id, quantity)
+    activate ProductSvc
+    ProductSvc -> ProductDB : Kiểm tra (total_stock - reserved_stock) >= quantity
+    activate ProductDB
+    ProductDB --> ProductSvc : Trả về số lượng tồn & thông tin giá/cấu hình
+    deactivate ProductDB
+
+    alt Không đủ tồn kho
+        ProductSvc --> OrderSvc : 409 Conflict (error_code: INSUFFICIENT_STOCK)
+        OrderSvc --> Gateway : 409 Conflict
+        Gateway --> Customer : 409 Conflict (Sản phẩm không đủ tồn kho)
+    else Đủ tồn kho
+        ProductSvc -> ProductDB : Tăng reserved_stock += quantity\nLưu bản ghi stock_reservations (RESERVED)
+        activate ProductDB
+        ProductDB --> ProductSvc : OK
+        deactivate ProductDB
+        ProductSvc --> OrderSvc : 200 OK (Snapshot tên, giá, cấu hình laptop)
+
+        OrderSvc -> OrderDB : INSERT orders (status: PENDING_PAYMENT)\nINSERT order_items (lưu snapshot giá)
+        activate OrderDB
+        OrderDB --> OrderSvc : Trả về order_id
+        deactivate OrderDB
+
+        OrderSvc --> Gateway : 201 Created (order_id, status: PENDING_PAYMENT)
+        Gateway --> Customer : 201 Created (Chuyển sang bước thanh toán)
+    end
+    deactivate ProductSvc
+    deactivate OrderSvc
+end
+deactivate Gateway
+
+== BƯỚC 2: CHỐT HOẶC HOÀN TÁC TỒN KHO (CHIỀU VỀ / ĐỒNG BỘ) ==
+
+alt Kịch bản A: Thanh toán thành công (Nhận PATCH /internal/v1/orders/{id}/payment-status = PAID)
+    OrderSvc -> OrderDB : UPDATE orders SET status = 'PAID'
+    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/commit\n(Header: X-Internal-Key | Body: order_id)
+    activate ProductSvc
+    ProductSvc -> ProductDB : Trừ kho thật: total_stock -= quantity\nreserved_stock -= quantity (status: COMMITTED)
+    ProductSvc --> OrderSvc : 200 OK (Đã chốt kho)
+    deactivate ProductSvc
+else Kịch bản B: Khách hủy đơn hoặc Thanh toán thất bại (Rollback)
+    OrderSvc -> OrderDB : UPDATE orders SET status = 'CANCELLED'
+    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/release\n(Header: X-Internal-Key | Body: order_id)
+    activate ProductSvc
+    ProductSvc -> ProductDB : Nhả giữ chỗ: reserved_stock -= quantity\n(status: RELEASED)
+    ProductSvc --> OrderSvc : 200 OK (Đã hoàn kho)
+    deactivate ProductSvc
+end
+@enduml
