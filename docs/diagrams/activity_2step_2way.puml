@@ -1,0 +1,80 @@
+@startuml
+skinparam shadowing false
+title Quy trình Đặt mua Laptop 2 Bước - 2 Chiều
+
+|Khách mua hàng|
+start
+:[BƯỚC 1 - Chiều đi] Chọn laptop & Gửi yêu cầu đặt hàng;
+
+|Hệ thống Nội bộ (Gateway / Order / Product)|
+:Xác thực JWT & Kiểm tra tích số nguyên tố (chia hết cho 7);
+:Kiểm tra tồn kho khả dụng (total_stock - reserved_stock);
+
+if (Đủ hàng?) then (Không)
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :Trả lỗi 409 Conflict (Hết hàng);
+  |Khách mua hàng|
+  :Nhận thông báo hết hàng;
+  stop
+else (Có)
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :Tạm giữ tồn kho (Tăng reserved_stock);
+  :Tạo đơn PENDING_PAYMENT\n(Đóng băng snapshot giá & cấu hình);
+endif
+
+|Hệ thống Nội bộ (Payment)|
+:Tạo giao dịch INITIATED & Ký chữ ký HMAC-SHA512;
+:Trả về URL chuyển hướng thanh toán VNPay;
+
+|Khách mua hàng|
+:Thực hiện thanh toán trên cổng VNPay;
+
+|VNPay Sandbox (Supporting)|
+:Xử lý giao dịch thanh toán thực tế;
+:[BƯỚC 2 - Chiều về] Gửi IPN Callback\nkèm chữ ký vnp_SecureHash;
+
+|Hệ thống Nội bộ (Payment)|
+:Xác thực chữ ký bảo mật (Checksum);
+
+if (Thanh toán hợp lệ & thành công?) then (Thất bại / Quá hạn)
+  |Hệ thống Nội bộ (Payment)|
+  :Cập nhật giao dịch FAILED;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :[Chiều ngược - Rollback] Đổi đơn sang CANCELLED;
+  :Nhả tồn kho tạm giữ (Giảm reserved_stock);
+  |Khách mua hàng|
+  :Nhận thông báo hủy đơn;
+  stop
+else (Thành công)
+  |Hệ thống Nội bộ (Payment)|
+  :Cập nhật giao dịch SUCCESS;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :[Chiều chốt - Commit] Đổi đơn sang PAID;
+  :Trừ tồn kho vĩnh viễn\n(Giảm total_stock & reserved_stock);
+endif
+
+|Hệ thống Nội bộ (Delivery)|
+:[Chiều đi] Gửi thông số kiện laptop tính phí & tạo vận đơn;
+
+|Hệ thống GHN (Supporting)|
+:Cấp mã vận đơn (tracking_code) & Tiến hành giao;
+:[Chiều về] Gửi Webhook cập nhật trạng thái giao hàng;
+
+|Hệ thống Nội bộ (Delivery)|
+if (Giao hàng thành công?) then (Thành công)
+  |Hệ thống Nội bộ (Delivery)|
+  :Cập nhật vận đơn DELIVERED;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :Hoàn tất đơn hàng (DELIVERED);
+else (Giao thất bại / Hoàn hàng)
+  |Hệ thống Nội bộ (Delivery)|
+  :Cập nhật vận đơn RETURNED;
+  |Hệ thống Nội bộ (Gateway / Order / Product)|
+  :[Chiều ngược - Hoàn kho] Đổi đơn sang CANCELLED;
+  :Cộng trả lại total_stock vào kho;
+endif
+
+|Khách mua hàng|
+:Xem kết quả trạng thái đơn hàng;
+stop
+@enduml
