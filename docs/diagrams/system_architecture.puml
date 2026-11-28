@@ -1,0 +1,66 @@
+@startuml
+title Sơ đồ Kiến trúc Hệ thống Bán Laptop (Microservices - FastAPI)
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+actor "Clients\n(Swagger UI / Postman / Web)" as Client
+
+cloud "External Services (Supporting Actors)" {
+  [VNPay Sandbox\n(Thanh toán)] as VNPay
+  [GHN API\n(Giao vận)] as GHN
+}
+
+node "Docker Network (soa_network)" {
+
+  component "API Gateway (FastAPI :8000)\n- Routing /api/v1/*\n- Verify JWT\n- Check Prime Modulo" as Gateway #LightBlue
+
+  package "Auth Domain" {
+    component "Auth / IAM Service\n(FastAPI :8001)" as AuthSvc
+    database "Auth DB\n(PostgreSQL)" as AuthDB
+    AuthSvc --> AuthDB
+  }
+
+  package "Product Domain" {
+    component "Product & Inventory Service\n(FastAPI :8002)" as ProductSvc
+    database "Product DB\n(MongoDB)" as ProductDB
+    ProductSvc --> ProductDB
+  }
+
+  package "Order Domain" {
+    component "Order Service\n(FastAPI :8003)" as OrderSvc
+    database "Order DB\n(PostgreSQL)" as OrderDB
+    OrderSvc --> OrderDB
+  }
+
+  package "Payment Domain" {
+    component "Payment Service\n(FastAPI :8004)\n[IPaymentGateway Adapter]" as PaymentSvc
+    database "Payment DB\n(PostgreSQL)" as PaymentDB
+    PaymentSvc --> PaymentDB
+  }
+
+  package "Delivery Domain" {
+    component "Delivery Service\n(FastAPI :8005)\n[IShippingProvider Adapter]" as DeliverySvc
+    database "Delivery DB\n(PostgreSQL)" as DeliveryDB
+    DeliverySvc --> DeliveryDB
+  }
+}
+
+' Luồng vào qua API Gateway
+Client --> Gateway : HTTPS / REST (JWT)
+Gateway --> AuthSvc : /api/v1/auth/*
+Gateway --> ProductSvc : /api/v1/products/*
+Gateway --> OrderSvc : /api/v1/orders/*
+Gateway --> PaymentSvc : /api/v1/payments/*
+Gateway --> DeliverySvc : /api/v1/deliveries/*
+
+' Luồng giao tiếp liên dịch vụ (2 bước - 2 chiều, không phụ thuộc vòng tròn)
+OrderSvc --> ProductSvc : [Internal REST]\n1. Reserve / 2. Commit / Release Stock
+PaymentSvc --> OrderSvc : [Internal REST]\nGET xác thực đơn &\nPATCH PAID / FAILED
+DeliverySvc --> OrderSvc : [Internal REST]\nGET kiểm tra PAID/PACKING &\nPATCH SHIPPING / DELIVERED / RETURNED
+
+' Luồng tích hợp bên thứ 3 (2 chiều)
+PaymentSvc --> VNPay : Tạo URL thanh toán
+VNPay --> Gateway : IPN Callback (Verify Checksum)
+DeliverySvc --> GHN : Tính phí & Tạo vận đơn
+GHN --> Gateway : Webhook Trạng thái giao hàng
+@enduml

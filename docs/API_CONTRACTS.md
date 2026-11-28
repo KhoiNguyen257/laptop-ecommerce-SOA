@@ -100,9 +100,31 @@
 | `POST /api/v1/orders` | Protected | `7` | **[Bước 1]** Tạo đơn `PENDING_PAYMENT`, gọi Product giữ kho & lưu snapshot giá |
 | `GET /api/v1/orders/my-orders` | Protected | `11` | Khách xem lịch sử đơn hàng của mình (lọc theo `X-User-Id`) |
 | `POST /api/v1/orders/{id}/cancel` | Protected | `11` | **[Chiều về]** Khách hủy đơn chưa giao -> gọi Product `release` nhả kho |
-| `PATCH /api/v1/orders/{id}/pack` | Protected | `13` | NV Điều phối xác nhận đóng gói đơn đã `PAID` |
+| `PATCH /api/v1/orders/{id}/pack` | Protected | `13` | NV Điều phối xác nhận đóng gói đơn đã `PAID` -> chuyển sang `PACKING` |
+| `GET /internal/v1/orders/{id}` | Internal | Key | **[Mới]** Trả về `order_id`, `user_id`, `status`, `total_amount`, `shipping_address` để Payment và Delivery xác thực |
 | `PATCH /internal/v1/orders/{id}/payment-status` | Internal | Key | **[Bước 2 - Chiều về]** Payment báo `PAID` (-> gọi Product `commit`) hoặc `FAILED` (-> gọi `release`) |
-| `PATCH /internal/v1/orders/{id}/delivery-status` | Internal | Key | **[Chiều về]** Delivery báo `DELIVERED` hoặc `RETURNED` (-> hoàn kho) |
+| `PATCH /internal/v1/orders/{id}/delivery-status` | Internal | Key | **[Chiều về]** Delivery đồng bộ `SHIPPING`, `DELIVERED` hoặc `RETURNED` (-> gọi Product hoàn kho) |
+
+**Mẫu `GET /internal/v1/orders/{id}` Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "message": "Lấy thông tin đơn hàng nội bộ thành công",
+  "data": {
+    "order_id": "ord-998877",
+    "user_id": "550e8400-e29b-41d4-a716-446655440000",
+    "status": "PENDING_PAYMENT",
+    "total_amount": 38500000,
+    "shipping_address": {
+      "receiver_name": "Nguyễn Văn A",
+      "phone": "0909123456",
+      "address": "227 Nguyễn Văn Cừ, Quận 5, TP.HCM",
+      "to_district_id": 1447,
+      "to_ward_code": "20511"
+    }
+  }
+}
+```
 
 **Mẫu `POST /api/v1/orders` Request & Response (`201 Created`):**
 ```json
@@ -145,16 +167,15 @@
 ### 3.4. Payment Service (`:8004`) — Phụ trách: Khang
 | Method & Path | Loại | Prime | Chức năng |
 | :--- | :---: | :---: | :--- |
-| `POST /api/v1/payments/create` | Protected | `17` | **[Bước 1]** Tạo giao dịch `INITIATED`, sinh URL chuyển hướng sang VNPay Sandbox |
+| `POST /api/v1/payments/create` | Protected | `17` | **[Bước 1]** Gọi `GET /internal/v1/orders/{id}` kiểm tra đúng `user_id` & `PENDING_PAYMENT`, lấy `total_amount` gốc, tạo giao dịch `INITIATED` và sinh URL VNPay |
 | `GET /api/v1/payments/vnpay-ipn` | Webhook | Checksum | **[Bước 2 - Chiều về]** VNPay gọi xác thực `vnp_SecureHash`, cập nhật `SUCCESS/FAILED` và gọi ngược về Order |
 | `GET /api/v1/payments/transactions` | Protected | `19` | NV Điều phối / Đối soát xem lịch sử giao dịch |
 
 **Mẫu `POST /api/v1/payments/create` Request & Response:**
 ```json
-// Request
+// Request (Tuyệt đối không nhận amount từ Client để chống sửa giá)
 {
-  "order_id": "ord-998877",
-  "amount": 38500000
+  "order_id": "ord-998877"
 }
 
 // Response (200 OK)
@@ -163,7 +184,8 @@
   "message": "Khởi tạo liên kết thanh toán VNPay thành công",
   "data": {
     "transaction_id": "tx-112233",
-    "payment_url": "[https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=](https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=)..."
+    "amount": 38500000,
+    "payment_url": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=..."
   }
 }
 ```
@@ -174,20 +196,15 @@
 | Method & Path | Loại | Prime | Chức năng |
 | :--- | :---: | :---: | :--- |
 | `POST /api/v1/deliveries/calculate-fee` | Protected | `23` | Gọi GHN API tính cước vận chuyển thực tế |
-| `POST /api/v1/deliveries/shipments` | Protected | `29` | NV Điều phối tạo vận đơn GHN cho đơn đã `PAID` |
+| `POST /api/v1/deliveries/shipments` | Protected | `29` | NV Điều phối tạo vận đơn GHN: gọi `GET /internal/v1/orders/{id}` kiểm tra `PAID`/`PACKING` & lấy địa chỉ nhận hàng -> gọi GHN -> gọi `PATCH` cập nhật Order sang `SHIPPING` |
 | `GET /api/v1/deliveries/shipments/{order_id}` | Protected | `23` | Khách / NV tra cứu mã vận đơn & trạng thái giao hàng |
-| `POST /api/v1/deliveries/ghn-webhook` | Webhook | Token | **[Chiều về]** GHN đẩy trạng thái hành trình -> đồng bộ ngược về Order |
+| `POST /api/v1/deliveries/ghn-webhook` | Webhook | Token | **[Chiều về]** GHN đẩy trạng thái hành trình -> gọi `PATCH` đồng bộ `SHIPPING` / `DELIVERED` / `RETURNED` về Order |
 
 **Mẫu `POST /api/v1/deliveries/shipments` Request & Response:**
 ```json
-// Request
+// Request (Địa chỉ nhận hàng lấy chuẩn từ Order Service qua API nội bộ)
 {
   "order_id": "ord-998877",
-  "receiver_name": "Nguyễn Văn A",
-  "phone": "0909123456",
-  "address": "227 Nguyễn Văn Cừ, Quận 5, TP.HCM",
-  "to_district_id": 1447,
-  "to_ward_code": "20511",
   "weight_gram": 2500
 }
 

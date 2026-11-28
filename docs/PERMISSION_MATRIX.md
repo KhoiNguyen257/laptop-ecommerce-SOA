@@ -43,4 +43,4 @@ API Gateway giải mã JWT và kiểm tra tích số nguyên tố từ trường
   "perm_product": 60214,
   "exp": 1795780000
 }
-
+```
