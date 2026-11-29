@@ -101,7 +101,7 @@ CREATE TABLE orders (
     shipping_address TEXT NOT NULL,
     to_district_id INT NOT NULL,
     to_ward_code VARCHAR(20) NOT NULL,
-    tracking_code VARCHAR(100) NULL,
+    tracking_code VARCHAR(50) NULL,
     cancel_reason TEXT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -184,6 +184,7 @@ INSERT INTO roles (id, name, permission_product, description) VALUES
     (2, 'Catalog_Manager', 30,     '2 * 3 * 5'),
     (3, 'Order_Staff',     329498, '2 * 13 * 19 * 23 * 29'),
     (4, 'IAM_Admin',       31,     '31 (Tách bạch hoàn toàn khỏi nghiệp vụ bán hàng)');
+    SELECT setval(pg_get_serial_sequence('roles', 'id'), (SELECT MAX(id) FROM roles));
 ```
 
 

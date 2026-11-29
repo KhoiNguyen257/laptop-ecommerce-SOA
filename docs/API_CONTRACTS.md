@@ -262,7 +262,7 @@
   "data": {
     "transaction_id": "tx-112233",
     "amount": 24990000,
-    "payment_url": "[https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2499000000](https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2499000000)&..."
+    "payment_url": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2499000000&..."
   }
 }
 ```
