@@ -1,0 +1,91 @@
+services:
+  auth-db:
+    image: postgres:16-alpine
+    container_name: laptop_auth_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-soa_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soa_secret_123}
+      POSTGRES_DB: auth_db
+    ports:
+      - "5431:5432"
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+      - ./scripts/db-init/01_auth_init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soa_admin} -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  order-db:
+    image: postgres:16-alpine
+    container_name: laptop_order_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-soa_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soa_secret_123}
+      POSTGRES_DB: order_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - order_db_data:/var/lib/postgresql/data
+      - ./scripts/db-init/02_order_init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soa_admin} -d order_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  payment-db:
+    image: postgres:16-alpine
+    container_name: laptop_payment_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-soa_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soa_secret_123}
+      POSTGRES_DB: payment_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - payment_db_data:/var/lib/postgresql/data
+      - ./scripts/db-init/03_payment_init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soa_admin} -d payment_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  delivery-db:
+    image: postgres:16-alpine
+    container_name: laptop_delivery_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-soa_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soa_secret_123}
+      POSTGRES_DB: delivery_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - delivery_db_data:/var/lib/postgresql/data
+      - ./scripts/db-init/04_delivery_init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soa_admin} -d delivery_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  product-db:
+    image: mongo:7
+    container_name: laptop_product_db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-soa_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-soa_secret_123}
+      MONGO_INITDB_DATABASE: product_db
+    ports:
+      - "27017:27017"
+    volumes:
+      - product_db_data:/data/db
+
+volumes:
+  auth_db_data:
+  order_db_data:
+  payment_db_data:
+  delivery_db_data:
+  product_db_data:
