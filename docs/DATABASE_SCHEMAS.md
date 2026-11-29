@@ -1,6 +1,6 @@
-# Thiết kế Cơ sở Dữ liệu Độc lập: Product Service & Order Service
+# Thiết kế Cơ sở Dữ liệu Độc lập: Hệ thống Bán Laptop Trực tuyến (SOA)
 
-## 1. Product Database (MongoDB - `product_db`)
+## 1. Product Database (MongoDB - `product_db`) — Phụ trách: Tuấn
 
 **Lý do chọn MongoDB:** Mỗi dòng laptop (Gaming, Văn phòng, Workstation) có tập thông số kỹ thuật (`specs`) khác nhau. Lưu dạng Document giúp mở rộng thuộc tính cấu hình trong tương lai mà không cần thay đổi cấu trúc bảng (Schema Migration).
 
@@ -36,7 +36,7 @@ Lưu trữ thông tin danh mục sản phẩm và trạng thái tồn kho 2 lớ
 ```
 
 ### 1.2. Collection: `stock_reservations`
-Lưu vết các phiên tạm giữ tồn kho theo từng `order_id` để đảm bảo tính **lũy đẳng (idempotent)** — tránh trừ kho 2 lần hoặc hoàn kho 2 lần nếu nhận trùng yêu cầu.
+Lưu vết các phiên tạm giữ và biến động tồn kho theo từng `order_id` để đảm bảo tính **lũy đẳng (idempotent)** — tránh trừ kho 2 lần, nhả kho 2 lần hoặc hoàn kho 2 lần nếu nhận trùng yêu cầu từ các service khác.
 
 * **Chỉ mục (Indexes):** `order_id` (Unique Index)
 
@@ -56,19 +56,24 @@ Lưu vết các phiên tạm giữ tồn kho theo từng `order_id` để đảm
   "expires_at": "2026-11-24T04:25:00Z"
 }
 ```
-*(Giá trị hợp lệ của `status`: `RESERVED`, `COMMITTED`, `RELEASED`)*
+* **Các giá trị hợp lệ của `status`:**
+  * `RESERVED`: Đã tạm giữ tồn kho ở Bước 1 (`reserved_stock += qty`).
+  * `COMMITTED`: Đã trừ kho vĩnh viễn sau khi thanh toán thành công (`total_stock -= qty`, `reserved_stock -= qty`).
+  * `RELEASED`: Đã nhả tồn kho tạm giữ khi hủy đơn `PENDING_PAYMENT`, thanh toán thất bại hoặc bù trừ lỗi lưu DB (`reserved_stock -= qty`).
+  * `RESTOCKED`: Đã cộng trả lại tồn kho thực tế khi đơn hàng giao thất bại / hoàn hàng từ GHN (`total_stock += qty`).
 
 ---
 
-## 2. Order Database (PostgreSQL - `order_db`)
+## 2. Order Database (PostgreSQL - `order_db`) — Phụ trách: Tuấn
 
 **Lý do chọn PostgreSQL:** Quản lý đơn hàng và tổng tiền đòi hỏi tính nhất quán ACID chặt chẽ.
 
-**Nguyên tắc độc lập dữ liệu Microservices:**
+**Nguyên tắc độc lập dữ liệu & Quy tắc nghiệp vụ:**
 * Cột `user_id` chỉ lưu giá trị UUID tham chiếu sang `Auth DB`, **không đặt khóa ngoại (Foreign Key)**.
 * Cột `product_id` chỉ lưu chuỗi ObjectId tham chiếu sang `Product DB`, **không đặt khóa ngoại**.
-* Các cột `*_snapshot` đóng băng tên, SKU, cấu hình tóm tắt và đơn giá laptop tại thời điểm đặt hàng để không bị sai lệch khi giá sản phẩm thay đổi sau đó.
-* Các cột `to_district_id` và `to_ward_code` lưu mã địa chính chuẩn GHN để `Delivery Service` tính phí vận chuyển và tạo vận đơn chính xác.
+* Các cột `*_snapshot` đóng băng tên, SKU, cấu hình tóm tắt và đơn giá laptop tại thời điểm đặt hàng.
+* **Chính sách Freeship:** `shipping_fee` mặc định bằng `0` (`total_amount = subtotal_amount`). Cước phí vận chuyển thực tế từ GHN được lưu bên `Delivery DB` để đối soát chi phí vận hành.
+* **Cột `tracking_code`:** Lưu mã vận đơn GHN do `Delivery Service` đồng bộ ngược về khi đơn chuyển sang trạng thái `SHIPPING`.
 
 ### Script SQL Khởi tạo Bảng (DDL)
 
@@ -96,6 +101,7 @@ CREATE TABLE orders (
     shipping_address TEXT NOT NULL,
     to_district_id INT NOT NULL,
     to_ward_code VARCHAR(20) NOT NULL,
+    tracking_code VARCHAR(100) NULL,
     cancel_reason TEXT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -114,6 +120,7 @@ CREATE TABLE order_items (
 
 CREATE INDEX idx_orders_user_id ON orders(user_id);
 CREATE INDEX idx_orders_status ON orders(status);
+CREATE INDEX idx_orders_tracking_code ON orders(tracking_code);
 CREATE INDEX idx_order_items_order_id ON order_items(order_id);
 ```
 
