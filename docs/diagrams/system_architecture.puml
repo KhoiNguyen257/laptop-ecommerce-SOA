@@ -54,7 +54,7 @@ Gateway --> PaymentSvc : /api/v1/payments/*
 Gateway --> DeliverySvc : /api/v1/deliveries/*
 
 ' Luồng giao tiếp liên dịch vụ (2 bước - 2 chiều, không phụ thuộc vòng tròn)
-OrderSvc --> ProductSvc : [Internal REST]\n1. Reserve / 2. Commit / Release Stock
+OrderSvc --> ProductSvc : [Internal REST - /internal/v1/inventory/*]\n1. Reserve / 2. Commit / Release / Restock
 PaymentSvc --> OrderSvc : [Internal REST]\nGET xác thực đơn &\nPATCH PAID / FAILED
 DeliverySvc --> OrderSvc : [Internal REST]\nGET kiểm tra PAID/PACKING &\nPATCH SHIPPING / DELIVERED / RETURNED
 

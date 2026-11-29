@@ -23,6 +23,10 @@
 | | `4002` | `29` | Tạo vận đơn GHN và xử lý trạng thái hoàn hàng |
 | **Auth/IAM (`5000`)** | `5001` | `31` | Quản lý tài khoản nhân sự và cấu hình gán quyền/vai trò |
 
+> **Quy tắc áp dụng Prime `2` (`1001`) cho `GET /api/v1/products` và `GET /api/v1/products/{id}`:**
+> - Nếu request **không có JWT** (Khách vãng lai chưa đăng nhập): API Gateway cho phép truy cập Public để xem danh mục laptop.
+> - Nếu request **có đính kèm JWT**: API Gateway bắt buộc giải mã và kiểm tra `perm_product % 2 == 0`. Cơ chế này đảm bảo **IAM_Admin** (`perm_product = 31`, không chia hết cho `2`) bị chặn `403 Forbidden`, giữ đúng nguyên tắc tách bạch vai trò quản trị tài khoản khỏi nghiệp vụ bán hàng.
+
 ## 3. Tích quyền Khởi tạo của 4 Primary Actors
 
 | Vai trò (Role) | Tập mã quyền (`1000+`) | Công thức tích số nguyên tố | Giá trị $P_{\text{role}}$ |
@@ -44,3 +48,7 @@ API Gateway giải mã JWT và kiểm tra tích số nguyên tố từ trường
   "exp": 1795780000
 }
 ```
+
+## 5. Khả năng Mở rộng & Phòng thủ Tràn số
+- Python hỗ trợ số nguyên độ chính xác tùy ý (`int` không giới hạn 64-bit) và PostgreSQL sử dụng kiểu dữ liệu `NUMERIC` (không khóa cứng độ dài chữ số) để lưu trữ tích số nguyên tố an toàn, không bị tràn số khi hệ thống bổ sung hàng chục hoặc hàng trăm quyền mới.
+- Khi hệ thống mở rộng quy mô lớn với nhiều dịch vụ mới trong tương lai, kiến trúc cho phép tách tích số nguyên tố theo từng dải dịch vụ (ví dụ: `"perm_map": {"1000": 30, "2000": 77}`) mà vẫn giữ nguyên bản chất kiểm tra chia hết $O(1)$ tại API Gateway.
