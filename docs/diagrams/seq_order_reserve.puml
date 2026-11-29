@@ -1,7 +1,7 @@
 @startuml
 autonumber
 skinparam shadowing false
-title Sequence Diagram 1: Đặt hàng, Giữ chỗ & Hoàn tác Tồn kho (2 Bước - 2 Chiều)
+title Sequence Diagram 1: Đặt hàng, Giữ chỗ, Bù trừ & Hoàn kho (2 Bước - 2 Chiều)
 
 actor "Khách mua hàng" as Customer
 participant "API Gateway\n(Port 8000)" as Gateway
@@ -10,7 +10,7 @@ database "Order DB\n(PostgreSQL)" as OrderDB
 participant "Product Service\n(Port 8002)" as ProductSvc
 database "Product DB\n(MongoDB)" as ProductDB
 
-== BƯỚC 1: KHỞI TẠO ĐƠN HÀNG & TẠM GIỮ TỒN KHO (CHIỀU ĐI) ==
+== BƯỚC 1: SINH UUID, TẠM GIỮ TỒN KHO THEO LÔ & TẠO ĐƠN (CHIỀU ĐI) ==
 
 Customer -> Gateway : POST /api/v1/orders\n(Bearer JWT, items, shipping_address)
 activate Gateway
@@ -21,53 +21,70 @@ alt Không đủ quyền hoặc Token không hợp lệ
 else Hợp lệ
     Gateway -> OrderSvc : Chuyển tiếp yêu cầu + Header X-User-Id
     activate OrderSvc
+    OrderSvc -> OrderSvc : Sinh trước order_id (UUIDv4)
 
-    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/reserve\n(Header: X-Internal-Key | Body: order_id, quantity)
+    OrderSvc -> ProductSvc : POST /internal/v1/inventory/reserve\n(X-Internal-Key | order_id, items[{product_id, quantity}])
     activate ProductSvc
-    ProductSvc -> ProductDB : Kiểm tra (total_stock - reserved_stock) >= quantity
+    ProductSvc -> ProductDB : Kiểm tra (total_stock - reserved_stock) >= quantity\ncho toàn bộ items trong đơn
     activate ProductDB
-    ProductDB --> ProductSvc : Trả về số lượng tồn & thông tin giá/cấu hình
+    ProductDB --> ProductSvc : Kết quả kiểm tra tồn kho & thông tin laptop
     deactivate ProductDB
 
-    alt Không đủ tồn kho
+    alt Bất kỳ sản phẩm nào không đủ tồn kho
         ProductSvc --> OrderSvc : 409 Conflict (error_code: INSUFFICIENT_STOCK)
         OrderSvc --> Gateway : 409 Conflict
         Gateway --> Customer : 409 Conflict (Sản phẩm không đủ tồn kho)
-    else Đủ tồn kho
-        ProductSvc -> ProductDB : Tăng reserved_stock += quantity\nLưu bản ghi stock_reservations (RESERVED)
+    else Đủ tồn kho toàn bộ items
+        ProductSvc -> ProductDB : Tăng reserved_stock += quantity\nINSERT stock_reservations (status: RESERVED)
         activate ProductDB
         ProductDB --> ProductSvc : OK
         deactivate ProductDB
-        ProductSvc --> OrderSvc : 200 OK (Snapshot tên, giá, cấu hình laptop)
+        ProductSvc --> OrderSvc : 200 OK (Danh sách snapshot sku, name, specs, unit_price)
 
-        OrderSvc -> OrderDB : INSERT orders (status: PENDING_PAYMENT)\nINSERT order_items (lưu snapshot giá)
+        OrderSvc -> OrderDB : INSERT orders (id=order_id, status=PENDING_PAYMENT,\nshipping_fee=0 [Freeship], total_amount=subtotal_amount)\n& INSERT order_items (snapshot)
         activate OrderDB
-        OrderDB --> OrderSvc : Trả về order_id
-        deactivate OrderDB
 
-        OrderSvc --> Gateway : 201 Created (order_id, status: PENDING_PAYMENT)
-        Gateway --> Customer : 201 Created (Chuyển sang bước thanh toán)
+        alt Lỗi ghi Order DB (Bù trừ - Saga Rollback)
+            OrderDB --> OrderSvc : Database Error / Timeout
+            OrderSvc -> ProductSvc : POST /internal/v1/inventory/release\n(X-Internal-Key | Body: {order_id})
+            ProductSvc -> ProductDB : Nhả giữ chỗ: reserved_stock -= quantity\nUPDATE stock_reservations (status: RELEASED)
+            ProductSvc --> OrderSvc : 200 OK (Đã nhả tồn kho bù trừ)
+            OrderSvc --> Gateway : 500 / 502 Error (Tạo đơn thất bại)
+            Gateway --> Customer : 500 / 502 Error (Vui lòng thử lại)
+        else Lưu Order DB thành công
+            OrderDB --> OrderSvc : Commit Transaction OK
+            OrderSvc --> Gateway : 201 Created (order_id, status: PENDING_PAYMENT, shipping_fee: 0)
+            Gateway --> Customer : 201 Created (Chuyển sang bước thanh toán)
+        end
+        deactivate OrderDB
     end
     deactivate ProductSvc
     deactivate OrderSvc
 end
 deactivate Gateway
 
-== BƯỚC 2: CHỐT HOẶC HOÀN TÁC TỒN KHO (CHIỀU VỀ / ĐỒNG BỘ) ==
+== BƯỚC 2: CHỐT KHO, NHẢ KHO HOẶC HOÀN KHO (CHIỀU VỀ / ĐỒNG BỘ) ==
 
-alt Kịch bản A: Thanh toán thành công (Nhận PATCH /internal/v1/orders/{id}/payment-status = PAID)
+alt Kịch bản A: Thanh toán thành công (PATCH /internal/v1/orders/{id}/payment-status = PAID)
     OrderSvc -> OrderDB : UPDATE orders SET status = 'PAID'
-    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/commit\n(Header: X-Internal-Key | Body: order_id)
+    OrderSvc -> ProductSvc : POST /internal/v1/inventory/commit\n(X-Internal-Key | Body: {order_id})
     activate ProductSvc
-    ProductSvc -> ProductDB : Trừ kho thật: total_stock -= quantity\nreserved_stock -= quantity (status: COMMITTED)
-    ProductSvc --> OrderSvc : 200 OK (Đã chốt kho)
+    ProductSvc -> ProductDB : Trừ kho thật: total_stock -= quantity, reserved_stock -= quantity\nUPDATE stock_reservations (status: COMMITTED)
+    ProductSvc --> OrderSvc : 200 OK (Đã chốt kho vĩnh viễn)
     deactivate ProductSvc
-else Kịch bản B: Khách hủy đơn hoặc Thanh toán thất bại (Rollback)
-    OrderSvc -> OrderDB : UPDATE orders SET status = 'CANCELLED'
-    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/release\n(Header: X-Internal-Key | Body: order_id)
+else Kịch bản B: Khách hủy đơn PENDING_PAYMENT (POST /api/v1/orders/{id}/cancel) hoặc Thanh toán FAILED
+    OrderSvc -> OrderDB : Kiểm tra status == 'PENDING_PAYMENT'\nUPDATE orders SET status = 'CANCELLED'
+    OrderSvc -> ProductSvc : POST /internal/v1/inventory/release\n(X-Internal-Key | Body: {order_id})
     activate ProductSvc
-    ProductSvc -> ProductDB : Nhả giữ chỗ: reserved_stock -= quantity\n(status: RELEASED)
-    ProductSvc --> OrderSvc : 200 OK (Đã hoàn kho)
+    ProductSvc -> ProductDB : Nhả giữ chỗ: reserved_stock -= quantity\nUPDATE stock_reservations (status: RELEASED)
+    ProductSvc --> OrderSvc : 200 OK (Đã nhả giữ chỗ)
+    deactivate ProductSvc
+else Kịch bản C: GHN giao thất bại / Hoàn hàng (PATCH /internal/v1/orders/{id}/delivery-status = RETURNED)
+    OrderSvc -> OrderDB : UPDATE orders SET status = 'CANCELLED'
+    OrderSvc -> ProductSvc : POST /internal/v1/inventory/restock\n(X-Internal-Key | Body: {order_id})
+    activate ProductSvc
+    ProductSvc -> ProductDB : Cộng trả kho thật: total_stock += quantity\nUPDATE stock_reservations (status: RESTOCKED)
+    ProductSvc --> OrderSvc : 200 OK (Đã hoàn kho thực tế)
     deactivate ProductSvc
 end
 @enduml

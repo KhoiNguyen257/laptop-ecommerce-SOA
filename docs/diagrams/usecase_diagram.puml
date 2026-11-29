@@ -2,8 +2,8 @@
 left to right direction
 skinparam packageStyle rectangle
 skinparam shadowing false
-skinparam nodesep 20
-skinparam ranksep 60
+skinparam nodesep 18
+skinparam ranksep 65
 
 ' === NHÓM PRIMARY ACTORS (BÊN TRÁI) ===
 actor "NV Kho & Sản phẩm\n<<Primary>>" as CatalogMgr
@@ -19,21 +19,22 @@ rectangle "Hệ thống Bán Laptop Trực tuyến (SOA)" {
     usecase "UC03: Quản lý Tồn kho & Giữ chỗ" as UC03
   }
   package "2. Quản lý Đơn hàng (Dải 2000+)" {
-    usecase "UC04: Đặt mua Laptop (2 bước)" as UC04
-    usecase "UC05: Theo dõi & Hủy đơn hàng" as UC05
-    usecase "UC06: Duyệt & Đóng gói đơn hàng" as UC06
+    usecase "UC04: Đặt mua Laptop (2 bước - Freeship)" as UC04
+    usecase "UC05a: Theo dõi lịch sử đơn hàng" as UC05a
+    usecase "UC05b: Hủy đơn hàng (PENDING_PAYMENT)" as UC05b
+    usecase "UC06: Xem toàn bộ & Đóng gói đơn hàng" as UC06
   }
   package "3. Thanh toán Ủy thác (Dải 3000+)" {
     usecase "UC07: Khởi tạo thanh toán VNPay" as UC07
-    usecase "UC08: Đối soát IPN & Chữ ký" as UC08
+    usecase "UC08: Đối soát IPN & Tra cứu giao dịch" as UC08
   }
   package "4. Điều phối Giao vận (Dải 4000+)" {
     usecase "UC09: Tính cước & Tạo vận đơn GHN" as UC09
-    usecase "UC10: Đồng bộ trạng thái giao hàng" as UC10
+    usecase "UC10: Tra cứu & Đồng bộ giao hàng" as UC10
   }
   package "5. Phụ trợ Phân quyền IAM (Dải 5000+)" {
     usecase "UC11: Đăng nhập & Cấp phát JWT" as UC11
-    usecase "UC12: Cấu hình Quyền (Số nguyên tố)" as UC12
+    usecase "UC12: Quản lý User & Quyền (Số nguyên tố)" as UC12
   }
 }
 
@@ -50,12 +51,15 @@ CatalogMgr --> UC11
 
 Customer --> UC01
 Customer --> UC04
-Customer --> UC05
+Customer --> UC05a
+Customer --> UC05b
 Customer --> UC07
+Customer --> UC10
 Customer --> UC11
 
 OrderStaff --> UC01
 OrderStaff --> UC06
+OrderStaff --> UC08
 OrderStaff --> UC09
 OrderStaff --> UC10
 OrderStaff --> UC11
@@ -63,9 +67,9 @@ OrderStaff --> UC11
 IAMAdmin --> UC11
 IAMAdmin --> UC12
 
-' === QUAN HỆ NỘI BỘ GIỮA CÁC USE CASE ===
+' === QUAN HỆ NỘI BỘ GIỮA CÁC USE CASE (CHUẨN UML) ===
 UC04 .up.> UC03 : <<include>>
-UC05 .up.> UC03 : <<include>>\n(Hoàn kho nếu hủy)
+UC05b .up.> UC03 : <<include>>\n(Nhả kho tạm giữ)
 
 ' === LIÊN KẾT USE CASES <-> SUPPORTING / OFFSTAGE ACTORS ===
 UC07 --> VNPay : Gửi yêu cầu thanh toán
