@@ -13,7 +13,7 @@ participant "Product Service\n(Port 8002)" as ProductSvc
 
 == BƯỚC 1: KHỞI TẠO GIAO DỊCH THANH TOÁN (CHIỀU ĐI) ==
 
-Customer -> Gateway : POST /api/v1/payments/create\n(Bearer JWT | Body: order_id)
+Customer -> Gateway : POST /api/v1/payments/create\n(Bearer JWT | Body: order_id - KHÔNG gửi amount)
 activate Gateway
 Gateway -> Gateway : Giải mã JWT lấy perm_product\nKiểm tra: perm_product % 17 == 0 (Quyền 3001)
 
@@ -25,49 +25,60 @@ else Hợp lệ
 
     PaymentSvc -> OrderSvc : GET /internal/v1/orders/{order_id}\n(Header: X-Internal-Key)
     activate OrderSvc
-    OrderSvc --> PaymentSvc : 200 OK (status: PENDING_PAYMENT, total_amount)
+    OrderSvc --> PaymentSvc : 200 OK (order_id, user_id, status, total_amount)
     deactivate OrderSvc
 
-    PaymentSvc -> PayDB : INSERT transactions (status: INITIATED, vnp_txn_ref)
-    activate PayDB
-    PayDB --> PaymentSvc : OK (transaction_id)
-    deactivate PayDB
+    PaymentSvc -> PaymentSvc : Xác thực order.user_id == X-User-Id\n& status == PENDING_PAYMENT
 
-    PaymentSvc -> PaymentSvc : Tạo chữ ký HMAC-SHA512 (vnp_SecureHash)\n& Build URL VNPay Sandbox
-    PaymentSvc --> Gateway : 200 OK (transaction_id, payment_url)
+    alt Không đúng chủ đơn hoặc sai trạng thái
+        PaymentSvc --> Gateway : 403 Forbidden / 409 Conflict
+        Gateway --> Customer : Từ chối khởi tạo thanh toán
+    else Đơn hàng hợp lệ
+        PaymentSvc -> PayDB : INSERT transactions (order_id, user_id,\namount=total_amount, status: INITIATED, vnp_txn_ref)
+        activate PayDB
+        PayDB --> PaymentSvc : OK (transaction_id)
+        deactivate PayDB
+
+        PaymentSvc -> PaymentSvc : Tạo chữ ký HMAC-SHA512 (vnp_SecureHash)\n& Build URL VNPay Sandbox
+        PaymentSvc --> Gateway : 200 OK (transaction_id, amount, payment_url)
+        Gateway --> Customer : 200 OK (Chuyển hướng sang cổng VNPay)
+    end
     deactivate PaymentSvc
-    Gateway --> Customer : 200 OK (Chuyển hướng sang cổng VNPay)
 end
 deactivate Gateway
 
 Customer -> VNPay : Thực hiện thanh toán trên cổng VNPay Sandbox
 
-== BƯỚC 2: ĐỐI SOÁT IPN & CHỐT / HOÀN TÁC (CHIỀU VỀ) ==
+== BƯỚC 2: ĐỐI SOÁT IPN & CHỐT / HOÀN TÁC (CHIỀU VỀ - SERVER TO SERVER) ==
 
-VNPay -> Gateway : GET /api/v1/payments/vnpay-ipn\n(vnp_TxnRef, vnp_ResponseCode, vnp_SecureHash...)
+VNPay -> Gateway : GET /api/v1/payments/vnpay-ipn\n(vnp_TxnRef, vnp_Amount, vnp_ResponseCode, vnp_SecureHash...)
 activate Gateway
 Gateway -> PaymentSvc : Chuyển tiếp Webhook (Không check JWT)
 activate PaymentSvc
 
-PaymentSvc -> PaymentSvc : Xác thực chữ ký HMAC-SHA512\n& Kiểm tra Idempotency (Tránh xử lý trùng)
+PaymentSvc -> PayDB : SELECT transaction theo vnp_TxnRef
+PayDB --> PaymentSvc : Bản ghi transaction (order_id, amount, status)
 
-alt Sai chữ ký bảo mật (Chống giả mạo)
-    PaymentSvc --> Gateway : 200 OK {"RspCode": "97", "Message": "Invalid Signature"}
-else Chữ ký hợp lệ & Thành công (vnp_ResponseCode == "00")
-    PaymentSvc -> PayDB : UPDATE transactions SET status = 'SUCCESS',\nraw_callback_payload = JSONB
-    PaymentSvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/payment-status\n(Header: X-Internal-Key | Body: status = "PAID")
+PaymentSvc -> PaymentSvc : Xác thực chữ ký HMAC-SHA512,\nkiểm tra vnp_Amount == amount * 100\n& kiểm tra Idempotency (status == INITIATED)
+
+alt Sai chữ ký / Sai số tiền / Đã xử lý trước đó
+    PaymentSvc --> Gateway : 200 OK {"RspCode": "97/04/02", "Message": "Invalid or Already Confirmed"}
+else Hợp lệ & Thành công (vnp_ResponseCode == "00")
+    PaymentSvc -> PayDB : UPDATE transactions SET status = 'SUCCESS',\nvnp_transaction_no, raw_callback_payload = JSONB
+    PaymentSvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/payment-status\n(Header: X-Internal-Key | Body: status = "PAID", transaction_id)
     activate OrderSvc
-    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/commit\n(Header: X-Internal-Key | Trừ kho vĩnh viễn)
-    ProductSvc --> OrderSvc : 200 OK
+    OrderSvc -> ProductSvc : POST /internal/v1/inventory/commit\n(Header: X-Internal-Key | Body: order_id)
+    ProductSvc --> OrderSvc : 200 OK (Đã trừ kho vĩnh viễn)
     OrderSvc --> PaymentSvc : 200 OK
     deactivate OrderSvc
     PaymentSvc --> Gateway : 200 OK {"RspCode": "00", "Message": "Confirm Success"}
-else Chữ ký hợp lệ & Thất bại / Quá hạn
+else Hợp lệ & Thất bại / Quá hạn
     PaymentSvc -> PayDB : UPDATE transactions SET status = 'FAILED',\nraw_callback_payload = JSONB
-    PaymentSvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/payment-status\n(Header: X-Internal-Key | Body: status = "FAILED")
+    PaymentSvc -> OrderSvc : PATCH /internal/v1/orders/{order_id}/payment-status\n(Header: X-Internal-Key | Body: status = "FAILED", transaction_id)
     activate OrderSvc
-    OrderSvc -> ProductSvc : POST /internal/v1/products/{id}/release\n(Header: X-Internal-Key | Nhả kho tạm giữ)
-    ProductSvc --> OrderSvc : 200 OK
+    OrderSvc -> OrderSvc : Đổi trạng thái đơn sang CANCELLED
+    OrderSvc -> ProductSvc : POST /internal/v1/inventory/release\n(Header: X-Internal-Key | Body: order_id)
+    ProductSvc --> OrderSvc : 200 OK (Đã nhả kho tạm giữ)
     OrderSvc --> PaymentSvc : 200 OK
     deactivate OrderSvc
     PaymentSvc --> Gateway : 200 OK {"RspCode": "00", "Message": "Confirm Failed"}
