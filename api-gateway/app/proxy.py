@@ -48,7 +48,7 @@ def _extract_and_verify_jwt(auth_header: str) -> tuple[dict | None, JSONResponse
     try:
         payload = jwt.decode(
             token,
-            settings.JWT_SECRET,
+            settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
         )
         return payload, None
@@ -68,17 +68,16 @@ def _extract_and_verify_jwt(auth_header: str) -> tuple[dict | None, JSONResponse
 
 async def forward_request(request: Request, client: httpx.AsyncClient) -> Response:
     path = request.url.path
+    normalized_path = path.rstrip("/") or "/"
 
-    # Bước 1: Chặn cứng toàn bộ đường dẫn nội bộ từ bên ngoài
-    if path == "/internal" or path.startswith("/internal/"):
+    if normalized_path == "/internal" or normalized_path.startswith("/internal/"):
         return gateway_error(
             message="Không được phép truy cập API nội bộ từ bên ngoài",
             error_code="INTERNAL_ROUTE_FORBIDDEN",
             status_code=status.HTTP_403_FORBIDDEN,
         )
 
-    # Bước 2: Tra cứu chính sách định tuyến và số nguyên tố
-    policy = match_policy(request.method, path)
+    policy = match_policy(request.method, normalized_path)
     if policy is None:
         return gateway_error(
             message=f"Không tìm thấy đường dẫn {request.method} {path}",
@@ -86,7 +85,6 @@ async def forward_request(request: Request, client: httpx.AsyncClient) -> Respon
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
-    # Bước 3: Kiểm tra JWT và phép chia hết số nguyên tố O(1)
     auth_header = request.headers.get("authorization")
     jwt_payload: dict | None = None
 
@@ -116,7 +114,6 @@ async def forward_request(request: Request, client: httpx.AsyncClient) -> Respon
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
-    # Bước 4: Làm sạch header chống giả mạo và gắn định danh tin cậy
     forward_headers = {
         k: v
         for k, v in request.headers.items()
@@ -127,9 +124,8 @@ async def forward_request(request: Request, client: httpx.AsyncClient) -> Respon
         forward_headers["X-User-Perm"] = str(jwt_payload["perm_product"])
         forward_headers["X-User-Role"] = str(jwt_payload.get("role_id", ""))
 
-    # Bước 5: Chuyển tiếp request sang microservice đích
     target_base = settings.service_urls[policy.service_key]
-    target_url = f"{target_base}{path}"
+    target_url = f"{target_base}{normalized_path}"
     body = await request.body()
 
     try:

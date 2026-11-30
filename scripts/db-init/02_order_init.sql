@@ -42,3 +42,12 @@ CREATE INDEX idx_orders_user_id ON orders(user_id);
 CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_orders_tracking_code ON orders(tracking_code);
 CREATE INDEX idx_order_items_order_id ON order_items(order_id);
+CREATE TYPE order_status_enum AS ENUM (
+    'PENDING_PAYMENT',
+    'PAID',
+    'PACKING',
+    'SHIPPING',
+    'DELIVERED',
+    'CANCELLED',
+    'RETURNED'
+);

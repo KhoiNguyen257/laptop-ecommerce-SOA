@@ -15,6 +15,7 @@ ORDER_STATUS_ENUM = SAEnum(
     "SHIPPING",
     "DELIVERED",
     "CANCELLED",
+    "RETURNED",
     name="order_status_enum",
     create_type=False,
 )
@@ -45,8 +46,8 @@ class Order(Base):
         DateTime(timezone=True),
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
     )
-
     items: Mapped[list["OrderItem"]] = relationship(
         "OrderItem",
         back_populates="order",

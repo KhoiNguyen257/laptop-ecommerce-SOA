@@ -21,4 +21,7 @@ CREATE TABLE transactions (
 );
 
 CREATE INDEX idx_transactions_order_id ON transactions(order_id);
-CREATE INDEX idx_transactions_vnp_txn_ref ON transactions(vnp_txn_ref);
+CREATE INDEX idx_transactions_user_id ON transactions(user_id);
+CREATE UNIQUE INDEX uq_transactions_order_success
+    ON transactions(order_id)
+    WHERE status = 'SUCCESS';

@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -18,7 +19,7 @@ router = APIRouter(
 )
 
 
-def _get_order_or_404(db: Session, order_id: str) -> Order:
+def _get_order_or_404(db: Session, order_id: str, lock: bool = False) -> Order:
     try:
         oid = uuid.UUID(order_id)
     except ValueError:
@@ -28,7 +29,12 @@ def _get_order_or_404(db: Session, order_id: str) -> Order:
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    order = db.get(Order, oid)
+    if lock:
+        stmt = select(Order).where(Order.id == oid).with_for_update()
+        order = db.execute(stmt).scalar_one_or_none()
+    else:
+        order = db.get(Order, oid)
+
     if not order:
         raise AppException(
             message=f"Không tìm thấy đơn hàng '{order_id}'",
@@ -40,13 +46,33 @@ def _get_order_or_404(db: Session, order_id: str) -> Order:
 
 @router.get("/{order_id}")
 async def get_order_internal(order_id: str, db: Session = Depends(get_db)):
-    order = _get_order_or_404(db, order_id)
+    order = _get_order_or_404(db, order_id, lock=False)
+
+    items_data = []
+    total_weight_gram = 0
+    for item in order.items:
+        specs = item.specs_snapshot or {}
+        unit_weight = int(specs.get("weight_gram", 2000))
+        total_weight_gram += unit_weight * item.quantity
+        items_data.append(
+            {
+                "product_id": item.product_id,
+                "sku": item.sku_snapshot,
+                "product_name": item.product_name_snapshot,
+                "quantity": item.quantity,
+                "unit_price": float(item.unit_price_snapshot),
+                "weight_gram": unit_weight,
+            }
+        )
+
     return success_response(
         data={
             "order_id": str(order.id),
             "user_id": str(order.user_id),
             "status": order.status,
             "total_amount": float(order.total_amount),
+            "total_weight_gram": total_weight_gram,
+            "items": items_data,
             "shipping_address": {
                 "receiver_name": order.receiver_name,
                 "receiver_phone": order.receiver_phone,
@@ -65,11 +91,11 @@ async def update_payment_status(
     payload: PaymentStatusUpdateRequest,
     db: Session = Depends(get_db),
 ):
-    order = _get_order_or_404(db, order_id)
+    order = _get_order_or_404(db, order_id, lock=True)
     now = datetime.now(timezone.utc)
 
     if payload.status == "PAID":
-        if order.status in ("PAID", "PACKING", "SHIPPING", "DELIVERED"):
+        if order.status in ("PAID", "PACKING", "SHIPPING", "DELIVERED", "RETURNED"):
             return success_response(
                 data={"order_id": str(order.id), "status": order.status},
                 message="Đơn hàng đã được ghi nhận thanh toán trước đó (idempotent)",
@@ -130,7 +156,7 @@ async def update_delivery_status(
     payload: DeliveryStatusUpdateRequest,
     db: Session = Depends(get_db),
 ):
-    order = _get_order_or_404(db, order_id)
+    order = _get_order_or_404(db, order_id, lock=True)
     now = datetime.now(timezone.utc)
 
     if payload.status == "SHIPPING":
@@ -192,10 +218,10 @@ async def update_delivery_status(
         )
 
     # Trường hợp payload.status == "RETURNED"
-    if order.status == "CANCELLED":
+    if order.status == "RETURNED":
         return success_response(
             data={"order_id": str(order.id), "status": order.status},
-            message="Đơn hàng đã được hoàn kho và chuyển CANCELLED trước đó (idempotent)",
+            message="Đơn hàng đã được hoàn kho và chuyển RETURNED trước đó (idempotent)",
         )
     if order.status != "SHIPPING":
         raise AppException(
@@ -205,12 +231,12 @@ async def update_delivery_status(
         )
 
     await restock_stock(str(order.id))
-    order.status = "CANCELLED"
+    order.status = "RETURNED"
     order.cancel_reason = "Giao hàng thất bại / Hoàn hàng từ GHN"
     order.updated_at = now
     db.commit()
     db.refresh(order)
     return success_response(
         data={"order_id": str(order.id), "status": order.status},
-        message="Đã chuyển đơn CANCELLED và cộng trả tồn kho thực tế (RESTOCKED)",
+        message="Đã chuyển đơn RETURNED và cộng trả tồn kho thực tế (RESTOCKED)",
     )
