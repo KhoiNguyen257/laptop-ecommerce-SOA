@@ -25,7 +25,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soa_secret_123}
       POSTGRES_DB: order_db
     ports:
-      - "5432:5432"
+      - "5435:5432"
     volumes:
       - order_db_data:/var/lib/postgresql/data
       - ./scripts/db-init/02_order_init.sql:/docker-entrypoint-initdb.d/init.sql:ro
