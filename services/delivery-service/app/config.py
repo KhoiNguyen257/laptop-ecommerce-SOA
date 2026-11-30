@@ -1,8 +1,8 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
-
+_parents = Path(__file__).resolve().parents
+ROOT_ENV = (_parents[3] / ".env") if len(_parents) > 3 else Path(".env")
 
 class Settings(BaseSettings):
     DELIVERY_DB_URL: str = "postgresql://soa_admin:soa_secret_123@127.0.0.1:5434/delivery_db"
