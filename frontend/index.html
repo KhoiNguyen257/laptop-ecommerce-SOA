@@ -1,5 +1,361 @@
 <!DOCTYPE html>
 <html lang="vi">
-<head><meta charset="UTF-8"><title>LaptopSOA</title></head>
-<body><h1>LaptopSOA Frontend Container Ready</h1></body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LaptopSOA — Hệ thống Bán Laptop Kiến trúc Hướng Dịch vụ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#F6F9FC] text-slate-800 min-h-screen">
+
+  <!-- Toast thông báo lỗi / trạng thái API -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <!-- HEADER TỐI GIẢN -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+      <!-- Logo -->
+      <button id="btn-logo-home" class="flex items-center gap-2 shrink-0">
+        <span class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center">SOA</span>
+        <span class="font-bold text-lg text-slate-900 hidden sm:inline">LaptopSOA</span>
+      </button>
+
+      <!-- Ô tìm kiếm -->
+      <form id="global-search-form" class="flex-1 max-w-xl">
+        <div class="relative">
+          <input
+            id="global-search-input"
+            type="text"
+            placeholder="Nhập tên sản phẩm cần tìm (VD: ThinkPad, MacBook, Dell)..."
+            class="w-full pl-4 pr-20 py-2 rounded-full bg-slate-100 border border-transparent focus:bg-white focus:border-blue-500 focus:outline-none text-sm"
+          />
+          <button
+            type="submit"
+            class="absolute right-1.5 top-1/2 -translate-y-1/2 px-3.5 py-1 rounded-full bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+          >
+            Tìm
+          </button>
+        </div>
+      </form>
+
+      <!-- Điều hướng theo Quyền Số nguyên tố + Tài khoản + Giỏ hàng -->
+      <div class="flex items-center gap-2">
+        <nav id="role-navbar" class="hidden md:flex items-center gap-1 text-sm">
+          <button data-nav="store" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 font-semibold">Cửa hàng</button>
+          <button data-nav="my-orders" id="nav-my-orders" class="hidden px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100">Đơn của tôi</button>
+          <button data-nav="inventory" id="nav-inventory" class="hidden px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100">Quản lý Kho</button>
+          <button data-nav="operations" id="nav-operations" class="hidden px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100">Điều phối & GHN</button>
+          <button data-nav="iam" id="nav-iam" class="hidden px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100">Phân quyền IAM</button>
+        </nav>
+
+        <!-- Giỏ hàng (chỉ hiện khi có quyền Prime 7 - Đặt mua) -->
+        <button id="btn-open-cart" class="hidden relative px-3 py-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-sm font-medium">
+          Giỏ hàng
+          <span id="cart-count" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-blue-600 text-white">0</span>
+        </button>
+
+        <!-- Khu vực tài khoản -->
+        <div id="auth-area" class="flex items-center gap-2">
+          <button id="btn-open-auth" class="px-4 py-1.5 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-700">
+            Đăng nhập
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thanh tab gọn cho màn hình hẹp -->
+    <div id="mobile-role-bar" class="md:hidden px-4 pb-2 flex flex-wrap gap-1.5 text-xs"></div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- ==================== VIEW 1: CỬA HÀNG LAPTOP (MẪU THINKPRO) ==================== -->
+    <section data-view="store" id="view-store">
+      <!-- Khối tiêu đề & lọc nhanh thương hiệu -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h1 class="text-2xl font-bold text-slate-900">Laptop</h1>
+          <span class="text-xs px-3 py-1 rounded-full bg-blue-50 text-blue-700 font-medium">
+            Freeship toàn quốc • Giữ kho 2 bước • Thanh toán VNPay
+          </span>
+        </div>
+        <div id="quick-brand-pills" class="flex flex-wrap gap-2">
+          <button data-brand="" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-blue-600 bg-blue-50 text-blue-700 font-medium">Tất cả</button>
+          <button data-brand="Lenovo" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">Lenovo</button>
+          <button data-brand="Asus" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">Asus</button>
+          <button data-brand="Dell" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">Dell</button>
+          <button data-brand="HP" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">HP</button>
+          <button data-brand="MSI" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">MSI</button>
+          <button data-brand="Acer" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">Acer</button>
+          <button data-brand="Apple" class="brand-pill px-4 py-1.5 rounded-full text-sm border border-slate-200 hover:border-blue-400">Apple</button>
+        </div>
+      </div>
+
+      <!-- Khung 2 cột: Sidebar bộ lọc (trái) + Lưới 4 cột sản phẩm (phải) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Sidebar bộ lọc -->
+        <aside class="lg:col-span-3 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-5">
+            <div>
+              <h2 class="font-semibold text-sm text-slate-900 mb-3">Thương hiệu</h2>
+              <div id="sidebar-brand-filters" class="flex flex-wrap gap-2 text-xs">
+                <button data-brand="Lenovo" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">Lenovo</button>
+                <button data-brand="Asus" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">Asus</button>
+                <button data-brand="Dell" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">Dell</button>
+                <button data-brand="HP" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">HP</button>
+                <button data-brand="MSI" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">MSI</button>
+                <button data-brand="Acer" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">Acer</button>
+                <button data-brand="Apple" class="sidebar-brand px-3 py-1.5 rounded-full border border-slate-200 hover:border-blue-500">Apple</button>
+              </div>
+            </div>
+
+            <hr class="border-slate-100" />
+
+            <div>
+              <h2 class="font-semibold text-sm text-slate-900 mb-3">Khoảng giá</h2>
+              <div id="price-filter-list" class="space-y-2 text-sm text-slate-700">
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="price_range" value="" checked class="accent-blue-600" />
+                  <span>Tất cả mức giá</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="price_range" value="0-15000000" class="accent-blue-600" />
+                  <span>Dưới 15 triệu</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="price_range" value="15000000-25000000" class="accent-blue-600" />
+                  <span>Từ 15 - 25 triệu</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="price_range" value="25000000-40000000" class="accent-blue-600" />
+                  <span>Từ 25 - 40 triệu</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="price_range" value="40000000-" class="accent-blue-600" />
+                  <span>Trên 40 triệu</span>
+                </label>
+              </div>
+            </div>
+
+            <button id="btn-reset-filters" class="w-full py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50">
+              Xóa bộ lọc
+            </button>
+          </div>
+        </aside>
+
+        <!-- Lưới sản phẩm 4 cột -->
+        <div class="lg:col-span-9">
+          <div class="flex items-center justify-between mb-3">
+            <p id="store-product-count" class="text-sm font-medium text-slate-600">Đang tải sản phẩm...</p>
+            <button id="btn-reload-store" class="text-xs px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50">
+              Tải lại từ API
+            </button>
+          </div>
+
+          <!-- Thông báo chặn quyền (hiển thị khi IAM_Admin perm=31 truy cập cửa hàng) -->
+          <div id="store-permission-alert" class="hidden bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-5 mb-4"></div>
+
+          <!-- Lưới sản phẩm do store_inventory.js (Tuấn) render -->
+          <div id="store-product-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: ĐƠN HÀNG CỦA TÔI (Tuấn - Prime 11) ==================== -->
+    <section data-view="my-orders" id="view-my-orders" class="hidden">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Đơn hàng của tôi</h2>
+            <p class="text-xs text-slate-500">Yêu cầu Prime 11 • Chỉ được hủy khi đơn đang ở trạng thái PENDING_PAYMENT</p>
+          </div>
+          <button id="btn-reload-my-orders" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs hover:bg-slate-50">Làm mới</button>
+        </div>
+        <div id="my-orders-container" class="space-y-4 text-sm text-slate-500">
+          Khu vực này sẽ do <code>store_inventory.js</code> nạp dữ liệu từ <code>GET /api/v1/orders/my-orders</code>.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: QUẢN LÝ KHO (Tuấn - Prime 3, 5) ==================== -->
+    <section data-view="inventory" id="view-inventory" class="hidden">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">Cổng Quản lý Sản phẩm & Tồn kho</h2>
+        <p class="text-xs text-slate-500 mb-4">Dành cho Catalog_Manager (Prime 3: Tạo/Sửa laptop • Prime 5: Điều chỉnh tồn kho)</p>
+        <div id="inventory-container" class="text-sm text-slate-500">
+          Khu vực này sẽ do <code>store_inventory.js</code> hiển thị form CRUD Laptop và bảng <code>Tổng kho | Đang giữ chỗ | Khả dụng</code>.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: ĐIỀU PHỐI ĐƠN & GIAO VẬN GHN (Khang - Prime 13, 19, 29) ==================== -->
+    <section data-view="operations" id="view-operations" class="hidden">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">Cổng Điều phối Đơn hàng, VNPay & GHN</h2>
+        <p class="text-xs text-slate-500 mb-4">Dành cho Order_Staff (Prime 13: Đóng gói • Prime 19: Đối soát VNPay • Prime 29: Tạo vận đơn GHN)</p>
+        <div id="operations-container" class="text-sm text-slate-500">
+          Khu vực này sẽ do <code>pay_delivery.js</code> nạp danh sách đơn, tạo vận đơn GHN, đối soát giao dịch và hộp mô phỏng Webhook.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: CỔNG PHÂN QUYỀN IAM (Alex - Prime 31) ==================== -->
+    <section data-view="iam" id="view-iam" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Tạo tài khoản nhân sự -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5">
+          <h2 class="text-lg font-bold text-slate-900 mb-1">1. Tạo tài khoản nhân sự nội bộ</h2>
+          <p class="text-xs text-slate-500 mb-4">API: <code>POST /api/v1/auth/users</code> (Prime 31)</p>
+          <form id="iam-create-user-form" class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Email nhân sự</label>
+              <input id="iam-new-email" type="email" required placeholder="kho@laptopsoa.vn" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Mật khẩu (tối thiểu 6 ký tự)</label>
+              <input id="iam-new-password" type="password" required minlength="6" placeholder="Staff@123" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Vai trò khởi tạo (Tích số nguyên tố mặc định)</label>
+              <select id="iam-new-role" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500">
+                <option value="2">2 — Catalog_Manager (perm = 30)</option>
+                <option value="3">3 — Order_Staff (perm = 329498)</option>
+                <option value="4">4 — IAM_Admin (perm = 31)</option>
+                <option value="1">1 — Customer (perm = 60214)</option>
+              </select>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">
+              Tạo tài khoản
+            </button>
+          </form>
+        </div>
+
+        <!-- Cấp / Thu hồi quyền động bằng nhân/chia số nguyên tố -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5">
+          <h2 class="text-lg font-bold text-slate-900 mb-1">2. Cấp (Nhân) / Thu hồi (Chia) Quyền Động</h2>
+          <p class="text-xs text-slate-500 mb-4">API: <code>PATCH /api/v1/auth/users/{id}/permissions</code> — Không sửa chuỗi, chỉ nhân/chia số nguyên tố</p>
+          <form id="iam-update-perm-form" class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Chọn tài khoản (hoặc bấm "Chọn" từ bảng bên dưới)</label>
+              <select id="iam-target-user" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500">
+                <option value="">-- Đang tải danh sách tài khoản --</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Chọn Mã quyền (1000+ ↔ Số nguyên tố)</label>
+              <select id="iam-target-permission" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500">
+                <option value="">-- Đang tải bảng mã quyền --</option>
+              </select>
+            </div>
+            <div class="flex gap-3 pt-1">
+              <button type="button" id="btn-iam-grant" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700">
+                GRANT (Nhân số nguyên tố)
+              </button>
+              <button type="button" id="btn-iam-revoke" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700">
+                REVOKE (Chia số nguyên tố)
+              </button>
+            </div>
+          </form>
+
+          <!-- Hộp hiển thị phép tính trước -> sau khi bảo vệ -->
+          <div id="iam-math-result" class="hidden mt-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-700"></div>
+        </div>
+      </div>
+
+      <!-- Danh sách tài khoản hiện có -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-bold text-slate-900">3. Danh sách Tài khoản & Tích số nguyên tố hiện tại</h2>
+          <button id="btn-reload-iam" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs hover:bg-slate-50">Làm mới</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="py-2 pr-3">Email</th>
+                <th class="py-2 pr-3">Vai trò</th>
+                <th class="py-2 pr-3">Tích quyền (perm_product)</th>
+                <th class="py-2 pr-3">UUID</th>
+                <th class="py-2 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="iam-users-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Bảng ánh xạ 11 mã quyền 1000+ <-> Số nguyên tố -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <h2 class="text-lg font-bold text-slate-900 mb-3">4. Bảng Ánh xạ Mã quyền (1000+) ↔ Số Nguyên Tố</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="py-2 pr-3">Mã quyền</th>
+                <th class="py-2 pr-3">Số nguyên tố</th>
+                <th class="py-2 pr-3">Service Domain</th>
+                <th class="py-2">Mô tả nghiệp vụ</th>
+              </tr>
+            </thead>
+            <tbody id="iam-permissions-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL ĐĂNG NHẬP / ĐĂNG KÝ (Alex) ==================== -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl relative">
+      <button id="btn-close-auth" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+
+      <div class="flex gap-2 mb-5 border-b border-slate-100 pb-3">
+        <button id="tab-login" class="flex-1 py-2 rounded-xl bg-blue-50 text-blue-600 font-semibold text-sm">Đăng nhập</button>
+        <button id="tab-register" class="flex-1 py-2 rounded-xl text-slate-500 font-medium text-sm hover:bg-slate-50">Đăng ký Khách hàng</button>
+      </div>
+
+      <!-- Form Đăng nhập -->
+      <form id="login-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Email</label>
+          <input id="login-email" type="email" required placeholder="admin@laptopsoa.vn" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Mật khẩu</label>
+          <input id="login-password" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">
+          Đăng nhập
+        </button>
+        <p class="text-xs text-slate-400 text-center pt-1">
+          Tài khoản gốc IAM Admin: <code>admin@laptopsoa.vn</code> / <code>Admin@123</code>
+        </p>
+      </form>
+
+      <!-- Form Đăng ký -->
+      <form id="register-form" class="hidden space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Email khách hàng</label>
+          <input id="reg-email" type="email" required placeholder="khachhang@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Mật khẩu (tối thiểu 6 ký tự)</label>
+          <input id="reg-password" type="password" required minlength="6" placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700">
+          Đăng ký (Tự gán Customer • perm = 60214)
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Khung Modal chờ sẵn cho Tuấn (Chi tiết sản phẩm & Giỏ đặt hàng) -->
+  <div id="product-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"></div>
+  <div id="cart-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"></div>
+
+  <!-- 3 module tách bạch theo đúng 3 thành viên (0% Merge Conflict) -->
+  <script type="module" src="./js/auth_iam.js"></script>
+  <script type="module" src="./js/store_inventory.js"></script>
+  <script type="module" src="./js/pay_delivery.js"></script>
+</body>
 </html>

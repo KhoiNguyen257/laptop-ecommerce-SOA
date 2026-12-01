@@ -21,7 +21,7 @@ ROUTE_POLICIES: list[RoutePolicy] = [
     RoutePolicy("POST",  re.compile(r"^/api/v1/auth/users$"),                   "auth", "PROTECTED", 31),
     RoutePolicy("GET",   re.compile(r"^/api/v1/auth/permissions$"),             "auth", "PROTECTED", 31),
     RoutePolicy("PATCH", re.compile(r"^/api/v1/auth/users/[^/]+/permissions$"), "auth", "PROTECTED", 31),
-
+    RoutePolicy("GET",   re.compile(r"^/api/v1/auth/users$"),                   "auth", "PROTECTED", 31),
     # --- PRODUCT SERVICE (8002) ---
     RoutePolicy("GET",   re.compile(r"^/api/v1/products$"),                     "product", "OPTIONAL_PRIME", 2),
     RoutePolicy("GET",   re.compile(r"^/api/v1/products/[^/]+$"),               "product", "OPTIONAL_PRIME", 2),

@@ -100,6 +100,13 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         message="Đăng nhập thành công",
     )
 
+@router.get("/users")
+def list_users(db: Session = Depends(get_db)):
+    users = db.query(User).order_by(User.created_at.desc()).all()
+    return success_response(
+        data=[_serialize_user(u) for u in users],
+        message="Lấy danh sách tài khoản thành công",
+    )
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 def create_staff_user(payload: CreateStaffUserRequest, db: Session = Depends(get_db)):
