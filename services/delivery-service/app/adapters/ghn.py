@@ -76,9 +76,9 @@ class GHNSandboxAdapter(IShippingProvider):
             "cod_amount": 0,  # Đã thanh toán trước qua VNPay
             "items": [
                 {
-                    "name": item.get("product_name_snapshot", "Laptop"),
+                    "name": item.get("product_name") or item.get("product_name_snapshot", "Laptop"),
                     "quantity": int(item.get("quantity", 1)),
-                    "price": int(float(item.get("unit_price_snapshot", 0))),
+                    "price": int(float(item.get("unit_price", item.get("unit_price_snapshot", 0)))),
                 }
                 for item in order_data.get("items", [])
             ]

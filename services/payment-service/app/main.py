@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.responses import error_response, success_response
 from app.routers.payments import router as payments_router
@@ -31,7 +32,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return error_response(
         error_code="VALIDATION_ERROR",
         message="Dữ liệu đầu vào không hợp lệ.",
-        status_code=422,
+        status_code=400,
         details=exc.errors(),
     )
 
@@ -42,3 +43,8 @@ async def health_check():
 
 
 app.include_router(payments_router)
+
+Instrumentator(
+    should_group_status_codes=False,
+    excluded_handlers=["/metrics", "/health"],
+).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)

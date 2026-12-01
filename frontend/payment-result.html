@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kết quả Thanh toán VNPay — LaptopSOA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#F6F9FC] text-slate-800 min-h-screen flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm max-w-lg w-full p-6 space-y-5">
+    <div class="flex items-center gap-3 pb-4 border-b border-slate-100">
+      <span class="w-10 h-10 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center">SOA</span>
+      <div>
+        <h1 class="text-lg font-bold text-slate-900">Kết quả Thanh toán VNPay</h1>
+        <p class="text-xs text-slate-500">Xác thực chữ ký phản hồi qua <code>GET /api/v1/payments/vnpay-return</code></p>
+      </div>
+    </div>
+
+    <div id="result-box" class="text-sm text-slate-500">
+      Đang xác thực chữ ký HMAC-SHA512 từ VNPay...
+    </div>
+
+    <div class="rounded-xl bg-sky-50 border border-sky-200 p-3.5 text-xs text-sky-800">
+      <b>Lưu ý kiến trúc 2 bước – 2 chiều:</b> Trang <code>vnpay-return</code> chỉ kiểm tra chữ ký để hiển thị kết quả cho khách hàng,
+      <b>tuyệt đối không tự ý thay đổi trạng thái đơn hàng</b>. Trạng thái đơn chỉ được chốt sang <code>PAID</code> và trừ kho thật khi nhận gói tin <code>vnpay-ipn</code> hợp lệ.
+    </div>
+
+    <div class="flex items-center justify-between gap-3 pt-2">
+      <a href="./index.html" class="flex-1 text-center py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">
+        Quay lại LaptopSOA
+      </a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { API_BASE, escapeHtml } from "./js/api.js";
+
+    async function verifyReturn() {
+      const box = document.getElementById("result-box");
+      const query = window.location.search;
+
+      if (!query) {
+        box.innerHTML = `
+          <div class="rounded-xl bg-amber-50 border border-amber-200 p-4 text-amber-800">
+            Không tìm thấy tham số phản hồi từ VNPay trên thanh địa chỉ.
+          </div>
+        `;
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/payments/vnpay-return${query}`);
+        const payload = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          box.innerHTML = `
+            <div class="rounded-xl bg-rose-50 border border-rose-200 p-4 text-rose-700 space-y-1">
+              <p class="font-bold">Xác thực thất bại (${escapeHtml(payload.error_code || res.status)})</p>
+              <p class="text-xs">${escapeHtml(payload.message || "Chữ ký không hợp lệ.")}</p>
+            </div>
+          `;
+          return;
+        }
+
+        const d = payload.data || {};
+        const ok = Boolean(d.is_success);
+        box.innerHTML = `
+          <div class="rounded-xl border p-4 space-y-2 ${
+            ok ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-800"
+          }">
+            <p class="text-base font-bold">${ok ? "Thanh toán thành công!" : "Thanh toán không thành công / Đã hủy"}</p>
+            <p class="text-xs">${escapeHtml(payload.message)}</p>
+            <div class="pt-2 mt-2 border-t border-black/10 text-xs font-mono space-y-1">
+              <p>Mã tham chiếu (vnp_TxnRef): <b>${escapeHtml(d.vnp_txn_ref || "—")}</b></p>
+              <p>Mã giao dịch VNPay: <b>${escapeHtml(d.vnp_transaction_no || "—")}</b></p>
+              <p>Mã phản hồi (vnp_ResponseCode): <b>${escapeHtml(d.vnp_response_code || "—")}</b></p>
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        box.innerHTML = `
+          <div class="rounded-xl bg-rose-50 border border-rose-200 p-4 text-rose-700">
+            Không thể kết nối tới API Gateway: ${escapeHtml(err.message)}
+          </div>
+        `;
+      }
+    }
+
+    verifyReturn();
+  </script>
+</body>
+</html>

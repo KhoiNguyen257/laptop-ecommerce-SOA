@@ -9,7 +9,7 @@ VN_TZ = timezone(timedelta(hours=7))
 
 
 class MockPaymentAdapter(IPaymentGateway):
-    """Chế độ dự phòng (PAYMENT_MODE=mock): sinh sẵn URL IPN hợp lệ để test không cần mạng Sandbox."""
+    """Chế độ dự phòng (PAYMENT_MODE=mock): sinh sẵn URL IPN hợp lệ dùng đường dẫn tương đối cho cả Local và ngrok."""
 
     provider_name = "VNPAY_MOCK"
 
@@ -32,8 +32,7 @@ class MockPaymentAdapter(IPaymentGateway):
             "vnp_PayDate": now.strftime("%Y%m%d%H%M%S"),
         }
         query_string, secure_hash = build_vnpay_hash(mock_params, settings.VNPAY_HASH_SECRET)
-        # Trả về đường dẫn IPN có chữ ký thật để em copy gọi thẳng trên trình duyệt/Postman
-        return f"http://localhost:8000/api/v1/payments/vnpay-ipn?{query_string}&vnp_SecureHash={secure_hash}"
+        return f"/api/v1/payments/vnpay-ipn?{query_string}&vnp_SecureHash={secure_hash}"
 
     def verify_signature(self, query_params: dict[str, str]) -> bool:
         received_hash = query_params.get("vnp_SecureHash", "")
