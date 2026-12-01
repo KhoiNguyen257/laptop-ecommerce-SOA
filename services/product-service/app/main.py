@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config import settings
 from app.database import close_db, connect_db, get_db
@@ -49,3 +50,8 @@ async def health_check():
 
 app.include_router(products_router)
 app.include_router(inventory_router)
+
+Instrumentator(
+    should_group_status_codes=False,
+    excluded_handlers=["/metrics", "/health"],
+).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)

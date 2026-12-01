@@ -1,4 +1,5 @@
 from fastapi import Depends, FastAPI, Request, status
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -35,3 +36,8 @@ async def health_check(db: Session = Depends(get_db)):
 
 app.include_router(orders_router)
 app.include_router(internal_orders_router)
+
+Instrumentator(
+    should_group_status_codes=False,
+    excluded_handlers=["/metrics", "/health"],
+).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)

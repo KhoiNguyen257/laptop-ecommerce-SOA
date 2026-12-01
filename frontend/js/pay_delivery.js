@@ -18,7 +18,15 @@ const opsState = {
   txOrderIdFilter: "",
   lastWebhookOrderCode: "",
   lastWebhookToken: "dev-ghn-webhook-secret",
+  lastCallbackLog: "",
 };
+
+function resolveApiUrl(url) {
+  const trimmed = String(url || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `${API_BASE}${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`;
+}
 
 function formatTime(iso) {
   if (!iso) return "—";
@@ -173,7 +181,7 @@ function openPaymentModal(txData, isMock) {
     const outBox = document.getElementById("mock-ipn-output");
     const callMockIpn = async (url, label) => {
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(resolveApiUrl(url));
         const body = await resp.json().catch(() => ({}));
         outBox.classList.remove("hidden");
         outBox.textContent = `[${label}] HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`;
@@ -575,7 +583,7 @@ function renderOperationsPortal(perms) {
           </div>
         </div>
 
-        <pre id="sim-callback-log" class="hidden p-3.5 rounded-xl bg-slate-900 text-emerald-300 text-xs overflow-x-auto"></pre>
+        <pre id="sim-callback-log" class="${opsState.lastCallbackLog ? "" : "hidden"} p-3.5 rounded-xl bg-slate-900 text-emerald-300 text-xs overflow-x-auto">${escapeHtml(opsState.lastCallbackLog)}</pre>
       </div>
     </div>
   `;
@@ -697,8 +705,12 @@ function bindOperationsEvents() {
         body: JSON.stringify({ OrderCode: code, Status: statusVal }),
       });
       const body = await resp.json().catch(() => ({}));
-      logBox.classList.remove("hidden");
-      logBox.textContent = `[GHN WEBHOOK: ${statusVal}] HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`;
+      const logText = `[GHN WEBHOOK: ${statusVal}] HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`;
+      opsState.lastCallbackLog = logText;
+      if (logBox) {
+        logBox.classList.remove("hidden");
+        logBox.textContent = logText;
+      }
 
       if (resp.ok) {
         showToast(body.message || "Đã xử lý GHN Webhook", "success");
@@ -730,10 +742,14 @@ function bindOperationsEvents() {
       url = url.replace(/vnp_SecureHash=[^&]+/, "vnp_SecureHash=INVALID_SIGNATURE_TEST");
     }
     try {
-      const resp = await fetch(url);
+      const resp = await fetch(resolveApiUrl(url));
       const body = await resp.json().catch(() => ({}));
-      logBox.classList.remove("hidden");
-      logBox.textContent = `[VNPAY IPN ${tamper ? "SAI CHỮ KÝ" : "HỢP LỆ"}] HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`;
+      const logText = `[VNPAY IPN ${tamper ? "SAI CHỮ KÝ" : "HỢP LỆ"}] HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`;
+      opsState.lastCallbackLog = logText;
+      if (logBox) {
+        logBox.classList.remove("hidden");
+        logBox.textContent = logText;
+      }
       showToast(`VNPay IPN trả về RspCode ${body.RspCode}: ${body.Message}`, body.RspCode === "00" ? "success" : "info");
       if (body.RspCode === "00") {
         await loadOperationsPortal();

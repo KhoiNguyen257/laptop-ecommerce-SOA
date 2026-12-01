@@ -1,4 +1,5 @@
-export const API_BASE = "http://localhost:8000";
+// Để rỗng để gọi đường dẫn tương đối (/api/v1/...) đi qua Nginx Reverse Proxy -> API Gateway
+export const API_BASE = "";
 
 const AUTH_STORAGE_KEY = "laptop_soa_auth";
 
@@ -114,6 +115,5 @@ export function switchView(viewName) {
     btn.classList.toggle("text-slate-600", !isActive);
   });
 
-  // Phát sự kiện để store_inventory.js (Tuấn) và pay_delivery.js (Khang) tự nạp dữ liệu
   window.dispatchEvent(new CustomEvent("soa:view-change", { detail: { view: viewName } }));
 }
