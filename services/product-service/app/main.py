@@ -3,15 +3,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 
+from app.config import settings
 from app.database import close_db, connect_db, get_db
 from app.responses import AppException, error_response, success_response
 from app.routers.inventory import router as inventory_router
 from app.routers.products import router as products_router
+from app.seed import seed_initial_laptops
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_db()
+    if settings.AUTO_SEED_LAPTOPS:
+        await seed_initial_laptops(get_db())
     yield
     await close_db()
 

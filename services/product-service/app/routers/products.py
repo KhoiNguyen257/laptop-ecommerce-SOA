@@ -26,6 +26,13 @@ def _parse_object_id(product_id: str) -> ObjectId:
         )
 
 
+def _clean_optional_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned if cleaned else None
+
+
 def _serialize_laptop(doc: dict[str, Any]) -> dict[str, Any]:
     total_stock = int(doc.get("total_stock", 0))
     reserved_stock = int(doc.get("reserved_stock", 0))
@@ -38,6 +45,7 @@ def _serialize_laptop(doc: dict[str, Any]) -> dict[str, Any]:
         "name": doc["name"],
         "brand": doc["brand"],
         "price": doc["price"],
+        "image_url": doc.get("image_url"),
         "specs": doc["specs"],
         "total_stock": total_stock,
         "reserved_stock": reserved_stock,
@@ -117,6 +125,7 @@ async def create_product(payload: LaptopCreate):
         "name": payload.name.strip(),
         "brand": payload.brand.strip(),
         "price": payload.price,
+        "image_url": _clean_optional_url(payload.image_url),
         "specs": payload.specs.model_dump(),
         "total_stock": payload.total_stock,
         "reserved_stock": 0,
@@ -155,6 +164,8 @@ async def update_product(product_id: str, payload: LaptopUpdate):
         update_fields["brand"] = payload.brand.strip()
     if payload.price is not None:
         update_fields["price"] = payload.price
+    if "image_url" in payload.model_fields_set:
+        update_fields["image_url"] = _clean_optional_url(payload.image_url)
     if payload.specs is not None:
         update_fields["specs"] = payload.specs.model_dump()
     if payload.is_active is not None:
