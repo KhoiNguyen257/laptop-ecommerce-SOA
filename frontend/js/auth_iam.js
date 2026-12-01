@@ -9,6 +9,38 @@ import {
   switchView,
 } from "./api.js";
 
+function renderMobileRoleBar() {
+  const mobileBar = document.getElementById("mobile-role-bar");
+  const desktopNav = document.getElementById("role-navbar");
+  if (!mobileBar || !desktopNav) return;
+
+  const visibleButtons = Array.from(desktopNav.querySelectorAll("[data-nav]")).filter(
+    (btn) => !btn.classList.contains("hidden")
+  );
+
+  mobileBar.innerHTML = visibleButtons
+    .map((btn) => {
+      const isActive = btn.classList.contains("bg-blue-50");
+      return `
+        <button
+          type="button"
+          data-nav="${escapeHtml(btn.dataset.nav)}"
+          class="px-2.5 py-1 rounded-lg ${
+            isActive
+              ? "bg-blue-50 text-blue-600 font-semibold"
+              : "text-slate-600 hover:bg-slate-100"
+          }"
+        >
+          ${escapeHtml(btn.textContent.trim())}
+        </button>`;
+    })
+    .join("");
+
+  mobileBar.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.nav));
+  });
+}
+
 function renderAuthUI() {
   const auth = getAuth();
   const authArea = document.getElementById("auth-area");
@@ -24,6 +56,8 @@ function renderAuthUI() {
     .classList.toggle("hidden", !(hasPrime(13) || hasPrime(19) || hasPrime(29)));
   document.getElementById("nav-iam").classList.toggle("hidden", !hasPrime(31));
   btnCart.classList.toggle("hidden", !hasPrime(7));
+
+  renderMobileRoleBar();
 
   if (auth?.user) {
     authArea.innerHTML = `
@@ -75,8 +109,13 @@ function toggleAuthTab(mode) {
     : "flex-1 py-2 rounded-xl text-slate-500 font-medium text-sm hover:bg-slate-50";
 }
 
-async function loadIamDashboard() {
+async function loadIamDashboard(preserveUserId = null) {
   if (!hasPrime(31)) return;
+  const userSelect = document.getElementById("iam-target-user");
+  const permSelect = document.getElementById("iam-target-permission");
+  const prevUserId = preserveUserId ?? userSelect?.value ?? "";
+  const prevPermCode = permSelect?.value ?? "";
+
   try {
     const [permRes, usersRes] = await Promise.all([
       apiFetch("/api/v1/auth/permissions"),
@@ -100,7 +139,7 @@ async function loadIamDashboard() {
       .join("");
 
     // Dropdown mã quyền
-    document.getElementById("iam-target-permission").innerHTML = permissions
+    permSelect.innerHTML = permissions
       .map(
         (p) =>
           `<option value="${p.code}">[${p.code} | Prime ${p.prime_value}] ${escapeHtml(p.description)}</option>`
@@ -126,16 +165,24 @@ async function loadIamDashboard() {
       .join("");
 
     // Dropdown tài khoản
-    document.getElementById("iam-target-user").innerHTML = users
+    userSelect.innerHTML = users
       .map(
         (u) =>
           `<option value="${escapeHtml(u.id)}">${escapeHtml(u.email)} — ${escapeHtml(u.role_name)} (perm=${escapeHtml(u.perm_product)})</option>`
       )
       .join("");
 
+    // Giữ lại đúng tài khoản và mã quyền đang chọn sau khi reload
+    if (prevUserId && users.some((u) => String(u.id) === String(prevUserId))) {
+      userSelect.value = prevUserId;
+    }
+    if (prevPermCode && permissions.some((p) => String(p.code) === String(prevPermCode))) {
+      permSelect.value = prevPermCode;
+    }
+
     document.querySelectorAll("[data-pick-user]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.getElementById("iam-target-user").value = btn.dataset.pickUser;
+        userSelect.value = btn.dataset.pickUser;
         showToast("Đã chọn tài khoản vào biểu mẫu cấp/thu hồi quyền", "info");
       });
     });
@@ -167,7 +214,7 @@ async function handlePermissionChange(action) {
       ${d.old_perm_product === d.new_perm_product ? " <i>(Lũy đẳng — không thay đổi vì đã có/chưa có quyền này)</i>" : ""}
     `;
     showToast(`Đã ${action} quyền ${d.permission_code} thành công!`, "success");
-    await loadIamDashboard();
+    await loadIamDashboard(userId);
   } catch (err) {
     showToast(`Lỗi ${action} (${err.status}): ${err.message}`, "error");
   }
@@ -246,7 +293,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       showToast(`Đã tạo ${res.data.email} (perm=${res.data.perm_product})`, "success");
       e.target.reset();
-      await loadIamDashboard();
+      await loadIamDashboard(res.data.id);
     } catch (err) {
       showToast(`Không tạo được tài khoản (${err.status}): ${err.message}`, "error");
     }
@@ -254,7 +301,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-iam-grant").addEventListener("click", () => handlePermissionChange("GRANT"));
   document.getElementById("btn-iam-revoke").addEventListener("click", () => handlePermissionChange("REVOKE"));
-  document.getElementById("btn-reload-iam").addEventListener("click", loadIamDashboard);
+  document.getElementById("btn-reload-iam").addEventListener("click", () => loadIamDashboard());
 
   window.addEventListener("soa:view-change", (e) => {
     if (e.detail?.view === "iam") {
