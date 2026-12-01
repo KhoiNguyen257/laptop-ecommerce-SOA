@@ -12,6 +12,8 @@ from app.models import Order
 from app.responses import AppException, success_response
 from app.schemas import DeliveryStatusUpdateRequest, PaymentStatusUpdateRequest
 
+RETURNED_CANCEL_REASON = "Giao hàng thất bại / Hoàn hàng từ GHN"
+
 router = APIRouter(
     prefix="/internal/v1/orders",
     tags=["Internal Orders"],
@@ -95,7 +97,7 @@ async def update_payment_status(
     now = datetime.now(timezone.utc)
 
     if payload.status == "PAID":
-        if order.status in ("PAID", "PACKING", "SHIPPING", "DELIVERED", "RETURNED"):
+        if order.status in ("PAID", "PACKING", "SHIPPING", "DELIVERED"):
             return success_response(
                 data={"order_id": str(order.id), "status": order.status},
                 message="Đơn hàng đã được ghi nhận thanh toán trước đó (idempotent)",
@@ -217,11 +219,11 @@ async def update_delivery_status(
             message="Hoàn tất giao hàng (DELIVERED) thành công",
         )
 
-    # Trường hợp payload.status == "RETURNED"
-    if order.status == "RETURNED":
+    # Trường hợp payload.status == "RETURNED" -> chuyển CANCELLED & cộng trả tồn kho thực tế
+    if order.status == "CANCELLED" and order.cancel_reason == RETURNED_CANCEL_REASON:
         return success_response(
             data={"order_id": str(order.id), "status": order.status},
-            message="Đơn hàng đã được hoàn kho và chuyển RETURNED trước đó (idempotent)",
+            message="Đơn hàng đã được hoàn kho và chuyển CANCELLED trước đó (idempotent)",
         )
     if order.status != "SHIPPING":
         raise AppException(
@@ -231,12 +233,12 @@ async def update_delivery_status(
         )
 
     await restock_stock(str(order.id))
-    order.status = "RETURNED"
-    order.cancel_reason = "Giao hàng thất bại / Hoàn hàng từ GHN"
+    order.status = "CANCELLED"
+    order.cancel_reason = RETURNED_CANCEL_REASON
     order.updated_at = now
     db.commit()
     db.refresh(order)
     return success_response(
         data={"order_id": str(order.id), "status": order.status},
-        message="Đã chuyển đơn RETURNED và cộng trả tồn kho thực tế (RESTOCKED)",
+        message="Đã chuyển đơn sang CANCELLED do hoàn hàng và cộng trả tồn kho thực tế (RESTOCKED)",
     )

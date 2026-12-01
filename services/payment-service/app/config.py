@@ -1,7 +1,8 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+_parents = Path(__file__).resolve().parents
+ROOT_ENV = (_parents[3] / ".env") if len(_parents) > 3 else Path(".env")
 
 
 class Settings(BaseSettings):
@@ -13,7 +14,7 @@ class Settings(BaseSettings):
     VNPAY_TMN_CODE: str = "DEMO_TMN_CODE"
     VNPAY_HASH_SECRET: str = "DEMO_HASH_SECRET_KEY_123456"
     VNPAY_PAYMENT_URL: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
-    VNPAY_RETURN_URL: str = "http://localhost:8000/api/v1/payments/vnpay-return"
+    VNPAY_RETURN_URL: str = "http://localhost:3000/payment-result.html"
 
     model_config = SettingsConfigDict(
         env_file=(".env", str(ROOT_ENV)),

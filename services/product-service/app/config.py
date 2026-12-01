@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     PRODUCT_DB_NAME: str = "product_db"
     INTERNAL_API_KEY: str = "khoa_bi_mat_xac_thuc_giao_tiep_noi_bo_giua_cac_service"
     RESERVATION_EXPIRE_MINUTES: int = 15
+    AUTO_SEED_LAPTOPS: bool = True
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../../.env"),

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 
 from app.database import SessionLocal
@@ -31,7 +32,7 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
     return error_response(
         message="Dữ liệu đầu vào không hợp lệ",
         error_code="VALIDATION_ERROR",
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_400_BAD_REQUEST,
         details=exc.errors(),
     )
 
@@ -72,3 +73,8 @@ def health_check():
 
 
 app.include_router(auth_router)
+
+Instrumentator(
+    should_group_status_codes=False,
+    excluded_handlers=["/metrics", "/health"],
+).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)

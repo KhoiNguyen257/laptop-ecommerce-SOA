@@ -1,9 +1,12 @@
 @startuml
-title Sơ đồ Kiến trúc Hệ thống Bán Laptop (Microservices - FastAPI)
+title Sơ đồ Kiến trúc Hệ thống Bán Laptop (14 Containers — Microservices, Monitoring & Internet Access)
 skinparam componentStyle rectangle
 skinparam shadowing false
 
-actor "Clients\n(Swagger UI / Postman / Web)" as Client
+actor "Clients\n(Web Browser / Mobile 4G / Postman)" as Client
+cloud "Internet Tunnel" {
+  [ngrok HTTPS\n(Public URL -> :3000)] as Ngrok
+}
 
 cloud "External Services (Supporting Actors)" {
   [VNPay Sandbox\n(Thanh toán)] as VNPay
@@ -12,55 +15,74 @@ cloud "External Services (Supporting Actors)" {
 
 node "Docker Network (soa_network)" {
 
-  component "API Gateway (FastAPI :8000)\n- Routing /api/v1/*\n- Verify JWT\n- Check Prime Modulo" as Gateway #LightBlue
+  component "Frontend & Reverse Proxy\n(Nginx :3000)\n- Serve Web UI\n- Proxy /api/* -> Gateway" as Nginx #E8F5E9
+
+  component "API Gateway (FastAPI :8000)\n- Routing /api/v1/*\n- Verify JWT & Prime Modulo O(1)\n- Block /internal/* | Expose /metrics" as Gateway #LightBlue
 
   package "Auth Domain" {
-    component "Auth / IAM Service\n(FastAPI :8001)" as AuthSvc
+    component "Auth / IAM Service\n(FastAPI :8001 | /metrics)" as AuthSvc
     database "Auth DB\n(PostgreSQL)" as AuthDB
     AuthSvc --> AuthDB
   }
 
   package "Product Domain" {
-    component "Product & Inventory Service\n(FastAPI :8002)" as ProductSvc
+    component "Product & Inventory Service\n(FastAPI :8002 | /metrics)" as ProductSvc
     database "Product DB\n(MongoDB)" as ProductDB
     ProductSvc --> ProductDB
   }
 
   package "Order Domain" {
-    component "Order Service\n(FastAPI :8003)" as OrderSvc
+    component "Order Service\n(FastAPI :8003 | /metrics)" as OrderSvc
     database "Order DB\n(PostgreSQL)" as OrderDB
     OrderSvc --> OrderDB
   }
 
   package "Payment Domain" {
-    component "Payment Service\n(FastAPI :8004)\n[IPaymentGateway Adapter]" as PaymentSvc
+    component "Payment Service\n(FastAPI :8004 | /metrics)\n[IPaymentGateway Adapter]" as PaymentSvc
     database "Payment DB\n(PostgreSQL)" as PaymentDB
     PaymentSvc --> PaymentDB
   }
 
   package "Delivery Domain" {
-    component "Delivery Service\n(FastAPI :8005)\n[IShippingProvider Adapter]" as DeliverySvc
+    component "Delivery Service\n(FastAPI :8005 | /metrics)\n[IShippingProvider Adapter]" as DeliverySvc
     database "Delivery DB\n(PostgreSQL)" as DeliveryDB
     DeliverySvc --> DeliveryDB
   }
+
+  package "Monitoring Stack" #FFF8E1 {
+    component "Prometheus (:9090)\nScrape /metrics mỗi 5s" as Prom
+    component "Grafana (:3001)\nDashboard (UP, RPS, 4xx/5xx, P95)" as Grafana
+    Grafana --> Prom : PromQL
+  }
 }
 
-' Luồng vào qua API Gateway
-Client --> Gateway : HTTPS / REST (JWT)
+' Luồng truy cập Internet & nội bộ
+Client --> Ngrok : HTTPS (Internet)
+Ngrok --> Nginx : HTTP :3000
+Nginx --> Gateway : /api/v1/* (JWT)
+
 Gateway --> AuthSvc : /api/v1/auth/*
 Gateway --> ProductSvc : /api/v1/products/*
 Gateway --> OrderSvc : /api/v1/orders/*
 Gateway --> PaymentSvc : /api/v1/payments/*
 Gateway --> DeliverySvc : /api/v1/deliveries/*
 
-' Luồng giao tiếp liên dịch vụ (2 bước - 2 chiều, không phụ thuộc vòng tròn)
-OrderSvc --> ProductSvc : [Internal REST - /internal/v1/inventory/*]\n1. Reserve / 2. Commit / Release / Restock
-PaymentSvc --> OrderSvc : [Internal REST]\nGET xác thực đơn &\nPATCH PAID / FAILED
-DeliverySvc --> OrderSvc : [Internal REST]\nGET kiểm tra PAID/PACKING &\nPATCH SHIPPING / DELIVERED / RETURNED
+' Giao tiếp liên dịch vụ 2 bước - 2 chiều
+OrderSvc --> ProductSvc : [Internal REST - /internal/v1/inventory/*]\nReserve / Commit / Release / Restock
+PaymentSvc --> OrderSvc : [Internal REST]\nGET xác thực đơn & PATCH PAID / FAILED
+DeliverySvc --> OrderSvc : [Internal REST]\nGET kiểm tra PAID/PACKING & PATCH SHIPPING / DELIVERED / RETURNED
 
-' Luồng tích hợp bên thứ 3 (2 chiều)
+' Tích hợp bên thứ 3 (2 chiều)
 PaymentSvc --> VNPay : Tạo URL thanh toán
-VNPay --> Gateway : IPN Callback (Verify Checksum)
+VNPay --> Ngrok : IPN Callback (HMAC-SHA512)
 DeliverySvc --> GHN : Tính phí & Tạo vận đơn
-GHN --> Gateway : Webhook Trạng thái giao hàng
+GHN --> Ngrok : Webhook trạng thái giao hàng
+
+' Giám sát 6 ứng dụng FastAPI
+Prom ..> Gateway : Scrape /metrics
+Prom ..> AuthSvc : Scrape /metrics
+Prom ..> ProductSvc : Scrape /metrics
+Prom ..> OrderSvc : Scrape /metrics
+Prom ..> PaymentSvc : Scrape /metrics
+Prom ..> DeliverySvc : Scrape /metrics
 @enduml
