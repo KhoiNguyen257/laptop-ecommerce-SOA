@@ -31,7 +31,7 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
     return error_response(
         message="Dữ liệu đầu vào không hợp lệ",
         error_code="VALIDATION_ERROR",
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_400_BAD_REQUEST,
         details=exc.errors(),
     )
 
