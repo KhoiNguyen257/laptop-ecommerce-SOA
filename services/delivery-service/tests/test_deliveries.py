@@ -226,3 +226,42 @@ async def test_ghn_sandbox_adapter_maps_order_items_correctly(monkeypatch):
     assert captured["json"]["cod_amount"] == 0
     assert captured["json"]["items"][0]["name"] == "Laptop ASUS TUF Gaming F15"
     assert captured["json"]["items"][0]["price"] == 24990000
+    
+    
+def test_get_shipment_access_control_staff_owner_and_stranger(client, mock_order_client):
+    order_id = str(uuid.uuid4())
+    owner_id = str(uuid.uuid4())
+    stranger_id = str(uuid.uuid4())
+    mock_order_client["get_order"].return_value = _sample_order(order_id, owner_id, status="PAID")
+
+    client.post("/api/v1/deliveries/shipments", json={"order_id": order_id, "weight_gram": 2000})
+
+    # Order_Staff (perm = 329498 chia hết cho 29) -> xem được bất kỳ đơn nào
+    staff_resp = client.get(
+        f"/api/v1/deliveries/shipments/{order_id}",
+        headers={"X-User-Id": stranger_id, "X-User-Perm": "329498"},
+    )
+    assert staff_resp.status_code == 200
+
+    # Khách chủ đơn (perm = 60214) -> 200 OK
+    owner_resp = client.get(
+        f"/api/v1/deliveries/shipments/{order_id}",
+        headers={"X-User-Id": owner_id, "X-User-Perm": "60214"},
+    )
+    assert owner_resp.status_code == 200
+
+    # Khách khác cố soi vận đơn -> 403 SHIPMENT_ACCESS_DENIED
+    stranger_resp = client.get(
+        f"/api/v1/deliveries/shipments/{order_id}",
+        headers={"X-User-Id": stranger_id, "X-User-Perm": "60214"},
+    )
+    assert stranger_resp.status_code == 403
+    assert stranger_resp.json()["error_code"] == "SHIPMENT_ACCESS_DENIED"
+
+    # Giá trị biên perm = 0 không được vượt qua phép chia hết 0 % 29 == 0 -> 403
+    zero_perm_resp = client.get(
+        f"/api/v1/deliveries/shipments/{order_id}",
+        headers={"X-User-Id": stranger_id, "X-User-Perm": "0"},
+    )
+    assert zero_perm_resp.status_code == 403
+    assert zero_perm_resp.json()["error_code"] == "SHIPMENT_ACCESS_DENIED"

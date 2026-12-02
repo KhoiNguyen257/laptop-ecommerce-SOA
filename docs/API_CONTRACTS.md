@@ -244,25 +244,29 @@
 | Method & Path | Loại | Prime | Chức năng |
 | :--- | :---: | :---: | :--- |
 | `POST /api/v1/payments/create` | Protected | `17` | **[Bước 1]** Gọi `GET /internal/v1/orders/{id}` kiểm tra `order.user_id == X-User-Id` & `PENDING_PAYMENT`, lấy `total_amount` gốc, tạo giao dịch `INITIATED` và sinh URL VNPay |
-| `GET /api/v1/payments/vnpay-ipn` | Webhook | Checksum | **[Bước 2 - Chiều về]** VNPay gọi Server-to-Server: xác thực `vnp_SecureHash`, `vnp_Amount == amount * 100` & Idempotency -> cập nhật `SUCCESS/FAILED` và gọi ngược về Order |
+| `GET /api/v1/payments/vnpay-ipn` | Webhook | Checksum | **[Bước 2 - Chiều về]** VNPay gọi Server-to-Server: xác thực `vnp_SecureHash`, `vnp_Amount == amount * 100` & Idempotency (khóa dòng `FOR UPDATE`) -> cập nhật `SUCCESS/FAILED` và gọi ngược về Order |
 | `GET /api/v1/payments/vnpay-return` | Public | - | Nhận chuyển hướng trình duyệt của khách sau khi thanh toán để trả thông báo giao diện (**tuyệt đối không chốt trạng thái đơn tại đây**, chỉ chốt tại `vnpay-ipn`) |
-| `GET /api/v1/payments/transactions` | Protected | `19` | NV Điều phối / Đối soát xem lịch sử giao dịch thanh toán |
+| `GET /api/v1/payments/transactions` | Protected | `19` | NV Điều phối / Đối soát xem lịch sử giao dịch thanh toán (hỗ trợ lọc `?order_id=...&status=INITIATED|SUCCESS|FAILED`; trả `400 INVALID_PAYMENT_STATUS` nếu `status` không hợp lệ) |
 
-**Mẫu `POST /api/v1/payments/create` Request & Response:**
+**Mẫu `POST /api/v1/payments/create` Request & Response (`201 Created`):**
 ```json
 // Request (Tuyệt đối không nhận amount từ Client để chống sửa giá)
 {
   "order_id": "550e8400-e29b-41d4-a716-446655440000"
 }
 
-// Response (200 OK)
+// Response (201 Created)
 {
   "success": true,
-  "message": "Khởi tạo liên kết thanh toán VNPay thành công",
+  "message": "Khởi tạo phiên thanh toán thành công.",
   "data": {
     "transaction_id": "tx-112233",
+    "order_id": "550e8400-e29b-41d4-a716-446655440000",
+    "vnp_txn_ref": "PAY-A1B2C3D4E5F6",
     "amount": 24990000,
-    "payment_url": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2499000000&..."
+    "provider": "VNPAY",
+    "status": "INITIATED",
+    "payment_url": "[https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2499000000](https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=2499000000)&..."
   }
 }
 ```
@@ -274,10 +278,10 @@
 | :--- | :---: | :---: | :--- |
 | `POST /api/v1/deliveries/calculate-fee` | Protected | `23` | Gọi GHN API tính cước vận chuyển thực tế (phục vụ ước tính/đối soát vận hành) |
 | `POST /api/v1/deliveries/shipments` | Protected | `29` | NV Điều phối tạo vận đơn GHN: gọi `GET /internal/v1/orders/{id}` kiểm tra `PAID`/`PACKING` & lấy `shipping_address` -> gọi GHN -> gọi `PATCH` đồng bộ `SHIPPING` (kèm `tracking_code`) |
-| `GET /api/v1/deliveries/shipments/{order_id}` | Protected | `23` | Khách / NV tra cứu mã vận đơn & trạng thái giao hàng |
-| `POST /api/v1/deliveries/ghn-webhook` | Webhook | Token | **[Chiều về]** GHN đẩy `OrderCode` & `Status` -> tra `order_id` từ `DelivDB`, kiểm tra Idempotency -> gọi `PATCH` đồng bộ `DELIVERED` / `RETURNED` về Order |
+| `GET /api/v1/deliveries/shipments/{order_id}` | Protected | `23` | Khách / NV tra cứu mã vận đơn & trạng thái giao hàng (khách chỉ xem được vận đơn của chính mình; nhân sự có `perm >= 1` chia hết cho `29` xem được mọi vận đơn) |
+| `POST /api/v1/deliveries/ghn-webhook` | Webhook | Token | **[Chiều về]** GHN đẩy `OrderCode` & `Status` -> tra `order_id` từ `DelivDB`, kiểm tra Idempotency (khóa dòng `FOR UPDATE`) -> cập nhật `DELIVERING` hoặc gọi `PATCH` đồng bộ `DELIVERED` / `RETURNED` về Order |
 
-**Mẫu `POST /api/v1/deliveries/shipments` Request & Response:**
+**Mẫu `POST /api/v1/deliveries/shipments` Request & Response (`201 Created`):**
 ```json
 // Request (Địa chỉ người nhận lấy chuẩn từ Order Service qua GET /internal/v1/orders/{id})
 {
@@ -288,13 +292,25 @@
 // Response (201 Created)
 {
   "success": true,
-  "message": "Tạo vận đơn GHN thành công",
+  "message": "Tạo vận đơn giao hàng thành công.",
   "data": {
-    "shipment_id": "ship-445566",
+    "id": "ship-445566",
     "order_id": "550e8400-e29b-41d4-a716-446655440000",
+    "provider": "GHN",
     "tracking_code": "L3A89X",
     "shipping_fee": 35000,
-    "status": "READY_TO_PICK"
+    "weight_gram": 2500,
+    "receiver_info": {
+      "receiver_name": "Nguyễn Văn A",
+      "receiver_phone": "0909123456",
+      "address": "227 Nguyễn Văn Cừ, Quận 5, TP.HCM",
+      "to_district_id": 1447,
+      "to_ward_code": "20511"
+    },
+    "status": "READY_TO_PICK",
+    "raw_webhook_logs": [],
+    "created_at": "2026-12-02T01:15:00Z",
+    "updated_at": "2026-12-02T01:15:00Z"
   }
 }
 ```

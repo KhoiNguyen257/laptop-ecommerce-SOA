@@ -184,13 +184,15 @@ INSERT INTO roles (id, name, permission_product, description) VALUES
     (2, 'Catalog_Manager', 30,     '2 * 3 * 5'),
     (3, 'Order_Staff',     329498, '2 * 13 * 19 * 23 * 29'),
     (4, 'IAM_Admin',       31,     '31 (Tách bạch hoàn toàn khỏi nghiệp vụ bán hàng)');
-    SELECT setval(pg_get_serial_sequence('roles', 'id'), (SELECT MAX(id) FROM roles));
+
+SELECT setval(pg_get_serial_sequence('roles', 'id'), (SELECT MAX(id) FROM roles));
 ```
 
+---
 
 ## 4. Payment Database (PostgreSQL - `payment_db`)
 
-**Nguyên tắc độc lập dữ liệu:** Các cột `order_id` và `user_id` chỉ lưu UUID tham chiếu logic, **tuyệt đối không đặt khóa ngoại** sang `Order DB` hay `Auth DB`. Cột `raw_callback_payload (JSONB)` lưu nguyên bản gói tin IPN từ VNPay phục vụ đối soát kế toán.
+**Nguyên tắc độc lập dữ liệu:** Các cột `order_id` và `user_id` chỉ lưu UUID tham chiếu logic, **tuyệt đối không đặt khóa ngoại** sang `Order DB` hay `Auth DB`. Cột `raw_callback_payload (JSONB)` lưu nguyên bản gói tin IPN từ VNPay phục vụ đối soát kế toán. Ngoài ra, **Partial Unique Index `uq_transactions_order_success`** bảo đảm ở tầng cơ sở dữ liệu rằng mỗi đơn hàng chỉ có tối đa một giao dịch thành công (`SUCCESS`), chống thanh toán trùng lặp.
 
 ### Script SQL Khởi tạo Bảng (DDL)
 
@@ -218,14 +220,17 @@ CREATE TABLE transactions (
 );
 
 CREATE INDEX idx_transactions_order_id ON transactions(order_id);
-CREATE INDEX idx_transactions_vnp_txn_ref ON transactions(vnp_txn_ref);
+CREATE INDEX idx_transactions_user_id ON transactions(user_id);
+CREATE UNIQUE INDEX uq_transactions_order_success
+    ON transactions(order_id)
+    WHERE status = 'SUCCESS';
 ```
 
 ---
 
 ## 5. Delivery Database (PostgreSQL - `delivery_db`)
 
-**Nguyên tắc độc lập dữ liệu:** Cột `order_id` có ràng buộc `UNIQUE` (mỗi đơn hàng tương ứng tối đa một vận đơn hoạt động) nhưng **không đặt khóa ngoại** sang `Order DB`. Cột `shipping_fee` lưu cước phí thực tế do GHN trả về phục vụ **đối soát chi phí vận hành của cửa hàng** (do khách hàng được hưởng chính sách Freeship laptop).
+**Nguyên tắc độc lập dữ liệu:** Cột `order_id` có ràng buộc `UNIQUE` (mỗi đơn hàng tương ứng tối đa một vận đơn hoạt động, PostgreSQL tự động tạo chỉ mục duy nhất cho `order_id` và `tracking_code`) nhưng **không đặt khóa ngoại** sang `Order DB`. Cột `shipping_fee` lưu cước phí thực tế do GHN trả về phục vụ **đối soát chi phí vận hành của cửa hàng** (do khách hàng được hưởng chính sách Freeship laptop).
 
 ### Script SQL Khởi tạo Bảng (DDL)
 
@@ -252,7 +257,4 @@ CREATE TABLE shipments (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-CREATE INDEX idx_shipments_order_id ON shipments(order_id);
-CREATE INDEX idx_shipments_tracking_code ON shipments(tracking_code);
 ```

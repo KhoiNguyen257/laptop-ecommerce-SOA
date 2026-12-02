@@ -265,3 +265,8 @@ def test_list_transactions_and_sandbox_adapter_signature(client, mock_order_clie
     parsed_qs = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
     assert parsed_qs["vnp_Amount"] == "1500000000"
     assert sandbox.verify_signature(parsed_qs) is True
+
+def test_list_transactions_rejects_invalid_status_with_400(client):
+    resp = client.get("/api/v1/payments/transactions", params={"status": "abc"})
+    assert resp.status_code == 400
+    assert resp.json()["error_code"] == "INVALID_PAYMENT_STATUS"

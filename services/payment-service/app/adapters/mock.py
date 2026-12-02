@@ -1,3 +1,4 @@
+import hmac
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -39,4 +40,4 @@ class MockPaymentAdapter(IPaymentGateway):
         if not received_hash:
             return False
         _, expected_hash = build_vnpay_hash(query_params, settings.VNPAY_HASH_SECRET)
-        return received_hash.lower() == expected_hash.lower()
+        return hmac.compare_digest(received_hash.lower(), expected_hash.lower())

@@ -116,7 +116,8 @@ async def get_shipment_by_order(
     is_staff = False
     if x_user_perm:
         try:
-            is_staff = int(x_user_perm) % ORDER_STAFF_DELIVERY_PRIME == 0
+            perm_val = int(x_user_perm)
+            is_staff = perm_val >= 1 and (perm_val % ORDER_STAFF_DELIVERY_PRIME == 0)
         except ValueError:
             is_staff = False
 
@@ -150,7 +151,12 @@ async def ghn_webhook(
             status_code=401,
         )
 
-    shipment = db.query(Shipment).filter(Shipment.tracking_code == body.OrderCode).first()
+    shipment = (
+        db.query(Shipment)
+        .filter(Shipment.tracking_code == body.OrderCode)
+        .with_for_update()
+        .first()
+    )
     if not shipment:
         return error_response(
             error_code="SHIPMENT_NOT_FOUND",

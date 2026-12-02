@@ -1,7 +1,10 @@
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from prometheus_fastapi_instrumentator import Instrumentator
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
+from app.database import get_db
 from app.responses import error_response, success_response
 from app.routers.payments import router as payments_router
 
@@ -38,8 +41,19 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 @app.get("/health", tags=["Health"])
-async def health_check():
-    return success_response(data={"service": "payment-service", "status": "healthy"})
+async def health_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+        return success_response(
+            data={"service": "payment-service", "database": "postgresql", "status": "healthy"}
+        )
+    except Exception as exc:
+        return error_response(
+            error_code="DB_UNAVAILABLE",
+            message="Không thể kết nối cơ sở dữ liệu payment_db.",
+            status_code=503,
+            details=str(exc),
+        )
 
 
 app.include_router(payments_router)

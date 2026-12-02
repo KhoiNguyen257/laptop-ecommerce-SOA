@@ -16,6 +16,8 @@ from app.schemas import CreatePaymentRequest, TransactionResponse
 
 router = APIRouter(prefix="/api/v1/payments", tags=["Payments"])
 
+VALID_PAYMENT_STATUSES = {"INITIATED", "SUCCESS", "FAILED"}
+
 
 @router.post("/create")
 async def create_payment(
@@ -111,7 +113,12 @@ async def vnpay_ipn_callback(
     vnp_response_code = params.get("vnp_ResponseCode")
     vnp_transaction_no = params.get("vnp_TransactionNo")
 
-    tx = db.query(Transaction).filter(Transaction.vnp_txn_ref == txn_ref).first()
+    tx = (
+        db.query(Transaction)
+        .filter(Transaction.vnp_txn_ref == txn_ref)
+        .with_for_update()
+        .first()
+    )
     if not tx:
         return JSONResponse(status_code=200, content={"RspCode": "01", "Message": "Order not found"})
 
@@ -185,7 +192,14 @@ async def list_transactions(
     if order_id:
         query = query.filter(Transaction.order_id == order_id)
     if status:
-        query = query.filter(Transaction.status == status.upper())
+        normalized_status = status.strip().upper()
+        if normalized_status not in VALID_PAYMENT_STATUSES:
+            return error_response(
+                error_code="INVALID_PAYMENT_STATUS",
+                message="Trạng thái giao dịch không hợp lệ (chỉ chấp nhận: INITIATED, SUCCESS, FAILED).",
+                status_code=400,
+            )
+        query = query.filter(Transaction.status == normalized_status)
 
     rows = query.order_by(Transaction.created_at.desc()).all()
     data = [TransactionResponse.model_validate(r).model_dump() for r in rows]
