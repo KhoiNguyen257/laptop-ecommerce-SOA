@@ -7,7 +7,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config import settings
 from app.proxy import forward_request
-
+from app.openapi_aggregator import setup_aggregated_openapi
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -62,3 +62,5 @@ Instrumentator(
 )
 async def gateway_proxy(request: Request, full_path: str):
     return await forward_request(request, app.state.http_client)
+
+setup_aggregated_openapi(app)

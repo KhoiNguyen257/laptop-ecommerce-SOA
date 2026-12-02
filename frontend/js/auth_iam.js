@@ -9,6 +9,21 @@ import {
   switchView,
 } from "./api.js";
 
+const iamState = {
+  users: [],
+  permissions: [],
+};
+
+function hasPrimeValue(permProduct, primeValue) {
+  try {
+    const p = BigInt(permProduct);
+    const q = BigInt(primeValue);
+    return p >= 1n && q >= 2n && p % q === 0n;
+  } catch {
+    return false;
+  }
+}
+
 function renderMobileRoleBar() {
   const mobileBar = document.getElementById("mobile-role-bar");
   const desktopNav = document.getElementById("role-navbar");
@@ -46,7 +61,6 @@ function renderAuthUI() {
   const authArea = document.getElementById("auth-area");
   const btnCart = document.getElementById("btn-open-cart");
 
-  // Ẩn/hiện thanh điều hướng bằng phép chia lấy dư số nguyên tố (KHÔNG dùng chuỗi role)
   document.getElementById("nav-my-orders").classList.toggle("hidden", !hasPrime(11));
   document
     .getElementById("nav-inventory")
@@ -63,7 +77,7 @@ function renderAuthUI() {
     authArea.innerHTML = `
       <div class="hidden sm:flex flex-col items-end leading-tight">
         <span class="text-xs font-semibold text-slate-800">${escapeHtml(auth.user.email)}</span>
-        <span class="text-[11px] font-mono text-blue-600">${escapeHtml(auth.user.role_name || "User")} • perm=${escapeHtml(auth.user.perm_product)}</span>
+        <span class="text-[11px] text-blue-600 font-medium">${escapeHtml(auth.user.role_name || "Người dùng")} • Mã quyền: <span class="font-mono">${escapeHtml(auth.user.perm_product)}</span></span>
       </div>
       <button id="btn-logout" class="px-3 py-1.5 rounded-full border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
         Đăng xuất
@@ -109,6 +123,64 @@ function toggleAuthTab(mode) {
     : "flex-1 py-2 rounded-xl text-slate-500 font-medium text-sm hover:bg-slate-50";
 }
 
+function updateIamLivePreview() {
+  const previewBox = document.getElementById("iam-live-preview");
+  const userSelect = document.getElementById("iam-target-user");
+  const permSelect = document.getElementById("iam-target-permission");
+  if (!previewBox || !userSelect || !permSelect) return;
+
+  const user = iamState.users.find((u) => String(u.id) === String(userSelect.value));
+  const perm = iamState.permissions.find((p) => String(p.code) === String(permSelect.value));
+
+  if (!user || !perm) {
+    previewBox.innerHTML = `Chọn tài khoản và chức năng để xem trước trạng thái quyền hiện tại.`;
+    return;
+  }
+
+  const alreadyHas = hasPrimeValue(user.perm_product, perm.prime_value);
+  const currentVal = BigInt(user.perm_product);
+  const primeVal = BigInt(perm.prime_value);
+
+  if (alreadyHas) {
+    const afterRevoke = currentVal / primeVal;
+    previewBox.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold text-[11px]">ĐANG CÓ QUYỀN NÀY</span>
+        <span class="text-slate-700"><b>${escapeHtml(user.email)}</b> đã được phép thực hiện chức năng này.</span>
+      </div>
+      <p class="text-slate-500">
+        • Bấm <b>Thu hồi quyền (Revoke)</b> để khóa lại chức năng này (<code>${currentVal} ÷ ${primeVal} = ${afterRevoke}</code>).
+      </p>
+    `;
+  } else {
+    const afterGrant = currentVal * primeVal;
+    previewBox.innerHTML = `
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-[11px]">CHƯA CÓ QUYỀN NÀY</span>
+        <span class="text-slate-700"><b>${escapeHtml(user.email)}</b> hiện chưa có chức năng này.</span>
+      </div>
+      <p class="text-slate-500">
+        • Bấm <b>Cấp quyền (Grant)</b> để mở khóa chức năng này (<code>${currentVal} × ${primeVal} = ${afterGrant}</code>).
+      </p>
+    `;
+  }
+}
+
+function renderUserPermissionBadges(permProduct) {
+  const matched = iamState.permissions.filter((p) => hasPrimeValue(permProduct, p.prime_value));
+  if (matched.length === 0) return `<span class="text-xs text-slate-400">Chưa có quyền</span>`;
+  return `
+    <div class="flex flex-wrap gap-1 max-w-md">
+      ${matched
+        .map(
+          (p) =>
+            `<span title="${escapeHtml(p.description)}" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-mono">${p.code}</span>`
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 async function loadIamDashboard(preserveUserId = null) {
   if (!hasPrime(31)) return;
   const userSelect = document.getElementById("iam-target-user");
@@ -124,8 +196,9 @@ async function loadIamDashboard(preserveUserId = null) {
 
     const permissions = permRes.data || [];
     const users = usersRes.data || [];
+    iamState.permissions = permissions;
+    iamState.users = users;
 
-    // 1. Render bảng ánh xạ mã quyền 1000+ <-> Số nguyên tố
     document.getElementById("iam-permissions-tbody").innerHTML = permissions
       .map(
         (p) => `
@@ -138,41 +211,40 @@ async function loadIamDashboard(preserveUserId = null) {
       )
       .join("");
 
-    // Dropdown mã quyền
     permSelect.innerHTML = permissions
       .map(
         (p) =>
-          `<option value="${p.code}">[${p.code} | Prime ${p.prime_value}] ${escapeHtml(p.description)}</option>`
+          `<option value="${p.code}">[${p.code}] ${escapeHtml(p.description)} — Số nguyên tố ${p.prime_value}</option>`
       )
       .join("");
 
-    // 2. Render bảng tài khoản
     document.getElementById("iam-users-tbody").innerHTML = users
       .map(
         (u) => `
-        <tr class="hover:bg-slate-50">
-          <td class="py-2.5 pr-3 font-medium text-slate-900">${escapeHtml(u.email)}</td>
-          <td class="py-2.5 pr-3">${escapeHtml(u.role_name)} (#${u.role_id})</td>
+        <tr class="hover:bg-slate-50 align-middle">
+          <td class="py-2.5 pr-3">
+            <p class="font-medium text-slate-900">${escapeHtml(u.email)}</p>
+            <p class="text-[11px] font-mono text-slate-400" title="${escapeHtml(u.id)}">ID: ${escapeHtml(String(u.id).slice(0, 8))}...</p>
+          </td>
+          <td class="py-2.5 pr-3 font-medium text-slate-700">${escapeHtml(u.role_name)}</td>
           <td class="py-2.5 pr-3 font-mono font-semibold text-blue-600">${escapeHtml(u.perm_product)}</td>
-          <td class="py-2.5 pr-3 font-mono text-xs text-slate-400">${escapeHtml(u.id)}</td>
+          <td class="py-2.5 pr-3">${renderUserPermissionBadges(u.perm_product)}</td>
           <td class="py-2.5 text-right">
-            <button data-pick-user="${escapeHtml(u.id)}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-xs font-medium">
-              Chọn
+            <button data-pick-user="${escapeHtml(u.id)}" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-xs font-medium">
+              Chọn sửa quyền
             </button>
           </td>
         </tr>`
       )
       .join("");
 
-    // Dropdown tài khoản
     userSelect.innerHTML = users
       .map(
         (u) =>
-          `<option value="${escapeHtml(u.id)}">${escapeHtml(u.email)} — ${escapeHtml(u.role_name)} (perm=${escapeHtml(u.perm_product)})</option>`
+          `<option value="${escapeHtml(u.id)}">${escapeHtml(u.email)} — ${escapeHtml(u.role_name)}</option>`
       )
       .join("");
 
-    // Giữ lại đúng tài khoản và mã quyền đang chọn sau khi reload
     if (prevUserId && users.some((u) => String(u.id) === String(prevUserId))) {
       userSelect.value = prevUserId;
     }
@@ -180,14 +252,20 @@ async function loadIamDashboard(preserveUserId = null) {
       permSelect.value = prevPermCode;
     }
 
+    updateIamLivePreview();
+
     document.querySelectorAll("[data-pick-user]").forEach((btn) => {
       btn.addEventListener("click", () => {
         userSelect.value = btn.dataset.pickUser;
-        showToast("Đã chọn tài khoản vào biểu mẫu cấp/thu hồi quyền", "info");
+        updateIamLivePreview();
+        document
+          .getElementById("iam-update-perm-form")
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        showToast("Đã chọn tài khoản vào mục Cấp & Thu hồi quyền", "info");
       });
     });
   } catch (err) {
-    showToast(`Lỗi tải dữ liệu IAM (${err.status}): ${err.message}`, "error");
+    showToast(`Lỗi tải dữ liệu phân quyền: ${err.message}`, "error");
   }
 }
 
@@ -195,7 +273,7 @@ async function handlePermissionChange(action) {
   const userId = document.getElementById("iam-target-user").value;
   const permissionCode = Number(document.getElementById("iam-target-permission").value);
   if (!userId || !permissionCode) {
-    showToast("Vui lòng chọn đầy đủ tài khoản và mã quyền", "warning");
+    showToast("Vui lòng chọn đầy đủ tài khoản và chức năng", "warning");
     return;
   }
 
@@ -205,32 +283,39 @@ async function handlePermissionChange(action) {
       body: JSON.stringify({ action, permission_code: permissionCode }),
     });
     const d = res.data;
-    const op = action === "GRANT" ? "×" : "÷";
+    const isGrant = action === "GRANT";
+    const op = isGrant ? "×" : "÷";
+    const actionLabel = isGrant ? "Cấp quyền" : "Thu hồi quyền";
     const mathBox = document.getElementById("iam-math-result");
     mathBox.classList.remove("hidden");
     mathBox.innerHTML = `
-      <strong>${escapeHtml(d.email)}</strong> | ${action} mã <b>${d.permission_code}</b> (Prime <b>${d.prime_value}</b>)<br/>
-      Kết quả toán học: <code>${d.old_perm_product}</code> ${op} <code>${d.prime_value}</code> ➔ <code class="text-blue-700 font-bold">${d.new_perm_product}</code>
-      ${d.old_perm_product === d.new_perm_product ? " <i>(Lũy đẳng — không thay đổi vì đã có/chưa có quyền này)</i>" : ""}
+      <p class="font-semibold text-slate-900">
+        Đã ${actionLabel.toLowerCase()} mã ${d.permission_code} cho ${escapeHtml(d.email)}
+      </p>
+      <p class="mt-1 font-mono text-slate-700">
+        Mã tích quyền: ${d.old_perm_product} ${op} ${d.prime_value} ➔ <b class="text-blue-700">${d.new_perm_product}</b>
+        ${
+          String(d.old_perm_product) === String(d.new_perm_product)
+            ? `<span class="font-sans text-slate-500"> • Không đổi vì tài khoản ${isGrant ? "đã có sẵn" : "chưa có"} quyền này.</span>`
+            : ""
+        }
+      </p>
     `;
-    showToast(`Đã ${action} quyền ${d.permission_code} thành công!`, "success");
+    showToast(`${actionLabel} thành công!`, "success");
     await loadIamDashboard(userId);
   } catch (err) {
-    showToast(`Lỗi ${action} (${err.status}): ${err.message}`, "error");
+    showToast(`Không thể cập nhật quyền: ${err.message}`, "error");
   }
 }
 
-// Khởi tạo sự kiện khi DOM sẵn sàng
 document.addEventListener("DOMContentLoaded", () => {
   renderAuthUI();
 
-  // Sự kiện chuyển tab
   document.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.nav));
   });
   document.getElementById("btn-logo-home").addEventListener("click", () => switchView("store"));
 
-  // Modal Đăng nhập / Đăng ký
   document.getElementById("btn-close-auth").addEventListener("click", closeAuthModal);
   document.getElementById("tab-login").addEventListener("click", () => toggleAuthTab("login"));
   document.getElementById("tab-register").addEventListener("click", () => toggleAuthTab("register"));
@@ -247,9 +332,8 @@ document.addEventListener("DOMContentLoaded", () => {
       saveAuth(res.data);
       closeAuthModal();
       renderAuthUI();
-      showToast(`Xin chào ${res.data.user.email} (perm=${res.data.user.perm_product})`, "success");
+      showToast(`Đăng nhập thành công: ${res.data.user.email}`, "success");
 
-      // Nếu là IAM_Admin thì chuyển thẳng vào Cổng IAM (vẫn có thể bấm thử tab Cửa hàng để test 403)
       if (hasPrime(31)) {
         switchView("iam");
       } else {
@@ -257,7 +341,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       window.dispatchEvent(new CustomEvent("soa:auth-change"));
     } catch (err) {
-      showToast(`Đăng nhập thất bại (${err.status}): ${err.message}`, "error");
+      showToast(`Đăng nhập thất bại: ${err.message}`, "error");
     }
   });
 
@@ -275,11 +359,10 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("login-password").value = "";
       toggleAuthTab("login");
     } catch (err) {
-      showToast(`Đăng ký thất bại (${err.status}): ${err.message}`, "error");
+      showToast(`Đăng ký thất bại: ${err.message}`, "error");
     }
   });
 
-  // Form IAM tạo nhân sự
   document.getElementById("iam-create-user-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -291,14 +374,16 @@ document.addEventListener("DOMContentLoaded", () => {
           role_id: Number(document.getElementById("iam-new-role").value),
         }),
       });
-      showToast(`Đã tạo ${res.data.email} (perm=${res.data.perm_product})`, "success");
+      showToast(`Đã tạo tài khoản ${res.data.email}`, "success");
       e.target.reset();
       await loadIamDashboard(res.data.id);
     } catch (err) {
-      showToast(`Không tạo được tài khoản (${err.status}): ${err.message}`, "error");
+      showToast(`Không tạo được tài khoản: ${err.message}`, "error");
     }
   });
 
+  document.getElementById("iam-target-user")?.addEventListener("change", updateIamLivePreview);
+  document.getElementById("iam-target-permission")?.addEventListener("change", updateIamLivePreview);
   document.getElementById("btn-iam-grant").addEventListener("click", () => handlePermissionChange("GRANT"));
   document.getElementById("btn-iam-revoke").addEventListener("click", () => handlePermissionChange("REVOKE"));
   document.getElementById("btn-reload-iam").addEventListener("click", () => loadIamDashboard());

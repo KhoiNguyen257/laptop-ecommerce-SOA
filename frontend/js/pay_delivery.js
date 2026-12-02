@@ -10,7 +10,7 @@ import {
 const LAST_MOCK_IPN_KEY = "laptop_soa_last_mock_ipn";
 
 const opsState = {
-  activeSubTab: "orders", // orders | transactions | fee
+  activeSubTab: "orders",
   orderStatusFilter: "",
   orders: [],
   transactions: [],
@@ -42,22 +42,22 @@ function formatTime(iso) {
 }
 
 function statusBadgeHtml(status) {
-  const styles = {
-    PENDING_PAYMENT: "bg-amber-50 text-amber-700 border-amber-200",
-    PAID: "bg-sky-50 text-sky-700 border-sky-200",
-    PACKING: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    SHIPPING: "bg-purple-50 text-purple-700 border-purple-200",
-    DELIVERED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    CANCELLED: "bg-rose-50 text-rose-700 border-rose-200",
-    INITIATED: "bg-amber-50 text-amber-700 border-amber-200",
-    SUCCESS: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    FAILED: "bg-rose-50 text-rose-700 border-rose-200",
-    READY_TO_PICK: "bg-sky-50 text-sky-700 border-sky-200",
-    DELIVERING: "bg-purple-50 text-purple-700 border-purple-200",
-    RETURNED: "bg-rose-50 text-rose-700 border-rose-200",
+  const meta = {
+    PENDING_PAYMENT: { label: "Chờ thanh toán", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+    PAID: { label: "Đã thanh toán", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+    PACKING: { label: "Đang đóng gói", cls: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+    SHIPPING: { label: "Đang giao hàng", cls: "bg-purple-50 text-purple-700 border-purple-200" },
+    DELIVERED: { label: "Đã giao hàng", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    CANCELLED: { label: "Đã hủy", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+    INITIATED: { label: "Đang khởi tạo", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+    SUCCESS: { label: "Thành công", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    FAILED: { label: "Thất bại", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+    READY_TO_PICK: { label: "Chờ lấy hàng", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+    DELIVERING: { label: "Đang vận chuyển", cls: "bg-purple-50 text-purple-700 border-purple-200" },
+    RETURNED: { label: "Hoàn hàng", cls: "bg-rose-50 text-rose-700 border-rose-200" },
   };
-  const cls = styles[status] || "bg-slate-100 text-slate-700 border-slate-200";
-  return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}">${escapeHtml(status)}</span>`;
+  const item = meta[status] || { label: status, cls: "bg-slate-100 text-slate-700 border-slate-200" };
+  return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${item.cls}">${escapeHtml(item.label)}</span>`;
 }
 
 function ensureDynamicModal(id) {
@@ -86,12 +86,12 @@ function closeDynamicModal(id) {
 }
 
 /* ============================================================================
- * 1. LUỒNG THANH TOÁN VNPAY (Lắng nghe sự kiện soa:pay-order từ store_inventory.js)
+ * 1. LUỒNG THANH TOÁN VNPAY
  * ========================================================================== */
 
 async function handlePayOrder(orderId) {
   if (!hasPrime(17)) {
-    showToast("Tài khoản không có quyền khởi tạo thanh toán (Prime 17).", "warning");
+    showToast("Tài khoản không có quyền khởi tạo thanh toán.", "warning");
     return;
   }
 
@@ -109,7 +109,7 @@ async function handlePayOrder(orderId) {
 
     openPaymentModal(d, isMock);
   } catch (err) {
-    showToast(`Không tạo được phiên thanh toán (${err.status}): ${err.message}`, "error");
+    showToast(`Không tạo được phiên thanh toán: ${err.message}`, "error");
   }
 }
 
@@ -125,15 +125,15 @@ function openPaymentModal(txData, isMock) {
 
       <div>
         <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-          ${escapeHtml(txData.provider || "VNPAY")} • Bước 1 hoàn tất (${escapeHtml(txData.status)})
+          ${escapeHtml(txData.provider || "VNPay")} • Đã khởi tạo giao dịch
         </span>
-        <h3 class="text-lg font-bold text-slate-900 mt-2">Phiên Thanh toán VNPay</h3>
-        <p class="text-xs text-slate-500">Số tiền được Payment Service lấy trực tiếp từ Order Service để chống sửa giá.</p>
+        <h3 class="text-lg font-bold text-slate-900 mt-2">Thanh toán VNPay</h3>
+        <p class="text-xs text-slate-500">Số tiền được đồng bộ trực tiếp từ đơn hàng gốc.</p>
       </div>
 
       <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1.5">
         <div class="flex justify-between"><span class="text-slate-500">Mã đơn hàng:</span><span class="font-mono font-semibold">${escapeHtml(txData.order_id)}</span></div>
-        <div class="flex justify-between"><span class="text-slate-500">Mã tham chiếu (vnp_TxnRef):</span><span class="font-mono font-semibold">${escapeHtml(txData.vnp_txn_ref)}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Mã giao dịch:</span><span class="font-mono font-semibold">${escapeHtml(txData.vnp_txn_ref)}</span></div>
         <div class="flex justify-between"><span class="text-slate-500">Số tiền thanh toán:</span><span class="text-sm font-bold text-rose-600">${formatVND(txData.amount)}</span></div>
       </div>
 
@@ -142,20 +142,20 @@ function openPaymentModal(txData, isMock) {
           ? `
             <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 space-y-3">
               <p class="text-xs font-semibold text-emerald-900">
-                Đang ở chế độ <code>PAYMENT_MODE=mock</code> (Chữ ký HMAC-SHA512 thật, test không cần mạng Sandbox):
+                Mô phỏng đối soát VNPay (chế độ Mock có ký chữ ký HMAC-SHA512):
               </p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button type="button" id="btn-mock-ipn-ok" class="py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
-                  1. Gửi IPN Thành công (Chốt PAID)
+                  1. Xác nhận thanh toán (IPN)
                 </button>
                 <button type="button" id="btn-mock-ipn-dup" class="py-2 px-3 rounded-xl bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700">
-                  2. Gửi lặp IPN (Test RspCode 02)
+                  2. Gửi lặp IPN chống trùng
                 </button>
                 <button type="button" id="btn-mock-ipn-bad" class="py-2 px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
-                  3. Giả mạo chữ ký (Test RspCode 97)
+                  3. Thử giả mạo chữ ký
                 </button>
                 <a href="./payment-result.html?${escapeHtml(queryPart)}" target="_blank" class="py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold text-center hover:bg-slate-50">
-                  4. Mở trang vnpay-return
+                  4. Xem trang kết quả Return
                 </a>
               </div>
               <pre id="mock-ipn-output" class="hidden p-3 rounded-xl bg-slate-900 text-emerald-300 text-[11px] overflow-x-auto"></pre>
@@ -166,7 +166,7 @@ function openPaymentModal(txData, isMock) {
               <a href="${escapeHtml(txData.payment_url)}" class="block w-full text-center py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">
                 Chuyển sang cổng VNPay Sandbox
               </a>
-              <p class="text-[11px] text-slate-400 text-center">Sau khi thanh toán, VNPay sẽ chuyển trình duyệt về trang <code>payment-result.html</code>.</p>
+              <p class="text-[11px] text-slate-400 text-center">Sau khi thanh toán, trình duyệt sẽ tự động quay về trang xác nhận kết quả.</p>
             </div>
           `
       }
@@ -187,13 +187,13 @@ function openPaymentModal(txData, isMock) {
         outBox.textContent = `[${label}] HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`;
 
         if (body.RspCode === "00") {
-          showToast("IPN thành công (RspCode 00): Đơn đã chuyển PAID & trừ kho thật!", "success");
+          showToast("Thanh toán thành công! Đơn đã chuyển Đã thanh toán & trừ kho.", "success");
           document.getElementById("btn-reload-my-orders")?.click();
           document.getElementById("btn-reload-store")?.click();
         } else if (body.RspCode === "02") {
-          showToast("Idempotency hoạt động (RspCode 02): Đơn đã chốt trước đó, không trừ kho lần 2.", "info");
+          showToast("Giao dịch đã xác nhận trước đó, không trừ kho lần 2.", "info");
         } else {
-          showToast(`VNPay IPN từ chối (RspCode ${body.RspCode}): ${body.Message}`, "warning");
+          showToast(`Từ chối giao dịch: ${body.Message}`, "warning");
         }
       } catch (err) {
         showToast(`Lỗi gọi IPN: ${err.message}`, "error");
@@ -205,23 +205,26 @@ function openPaymentModal(txData, isMock) {
     });
 
     document.getElementById("btn-mock-ipn-dup")?.addEventListener("click", () => {
-      callMockIpn(txData.payment_url, "IPN LẶP (IDEMPOTENCY)");
+      callMockIpn(txData.payment_url, "IPN LẶP");
     });
 
     document.getElementById("btn-mock-ipn-bad")?.addEventListener("click", () => {
-      const tampered = String(txData.payment_url).replace(/vnp_SecureHash=[^&]+/, "vnp_SecureHash=TAMPERED_INVALID_HASH");
+      const tampered = String(txData.payment_url).replace(
+        /vnp_SecureHash=[^&]+/,
+        "vnp_SecureHash=TAMPERED_INVALID_HASH"
+      );
       callMockIpn(tampered, "GIẢ MẠO CHỮ KÝ");
     });
   }
 }
 
 /* ============================================================================
- * 2. TRA CỨU VẬN ĐƠN GHN (Lắng nghe sự kiện soa:track-order)
+ * 2. TRA CỨU VẬN ĐƠN GHN
  * ========================================================================== */
 
 async function handleTrackOrder(orderId) {
   if (!hasPrime(23)) {
-    showToast("Tài khoản không có quyền tra cứu vận đơn (Prime 23).", "warning");
+    showToast("Tài khoản không có quyền tra cứu vận đơn.", "warning");
     return;
   }
 
@@ -229,7 +232,7 @@ async function handleTrackOrder(orderId) {
     const res = await apiFetch(`/api/v1/deliveries/shipments/${encodeURIComponent(orderId)}`);
     openTrackingModal(res.data);
   } catch (err) {
-    showToast(`Không tra cứu được vận đơn (${err.status}): ${err.message}`, "error");
+    showToast(`Không tra cứu được vận đơn: ${err.message}`, "error");
   }
 }
 
@@ -246,7 +249,7 @@ function openTrackingModal(shipment) {
 
       <div class="flex items-center justify-between pr-8">
         <div>
-          <p class="text-xs text-slate-400">Mã vận đơn (${escapeHtml(shipment.provider)})</p>
+          <p class="text-xs text-slate-400">Mã vận đơn • ${escapeHtml(shipment.provider)}</p>
           <h3 class="text-lg font-mono font-bold text-slate-900">${escapeHtml(shipment.tracking_code)}</h3>
         </div>
         ${statusBadgeHtml(shipment.status)}
@@ -254,17 +257,17 @@ function openTrackingModal(shipment) {
 
       <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1.5">
         <div class="flex justify-between"><span class="text-slate-500">Mã đơn hàng:</span><span class="font-mono">${escapeHtml(shipment.order_id)}</span></div>
-        <div class="flex justify-between"><span class="text-slate-500">Người nhận:</span><span class="font-medium">${escapeHtml(addr.receiver_name || "—")} (${escapeHtml(addr.receiver_phone || "—")})</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Người nhận:</span><span class="font-medium">${escapeHtml(addr.receiver_name || "—")} • ${escapeHtml(addr.receiver_phone || "—")}</span></div>
         <div class="flex justify-between gap-4"><span class="text-slate-500 shrink-0">Địa chỉ:</span><span class="text-right">${escapeHtml(addr.address || "—")}</span></div>
         <div class="flex justify-between"><span class="text-slate-500">Khối lượng kiện:</span><span>${escapeHtml(shipment.weight_gram)} g</span></div>
-        <div class="flex justify-between"><span class="text-slate-500">Cước vận hành GHN (đối soát):</span><span class="font-semibold text-slate-900">${formatVND(shipment.shipping_fee)} (Khách Freeship 0đ)</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Cước vận hành GHN:</span><span class="font-semibold text-slate-900">${formatVND(shipment.shipping_fee)}</span></div>
       </div>
 
       <div>
-        <h4 class="text-xs font-bold uppercase text-slate-500 mb-2">Nhật ký Webhook từ GHN (${logs.length})</h4>
+        <h4 class="text-xs font-bold uppercase text-slate-500 mb-2">Lịch sử cập nhật từ GHN (${logs.length})</h4>
         ${
           logs.length === 0
-            ? `<p class="text-xs text-slate-400 bg-slate-50 rounded-xl p-3">Chưa có sự kiện Webhook nào được gửi về.</p>`
+            ? `<p class="text-xs text-slate-400 bg-slate-50 rounded-xl p-3">Chưa có cập nhật giao hàng nào.</p>`
             : `<div class="space-y-2">
                 ${logs
                   .map(
@@ -290,7 +293,7 @@ function openTrackingModal(shipment) {
 }
 
 /* ============================================================================
- * 3. CỔNG ĐIỀU PHỐI ĐƠN HÀNG, GHN & ĐỐI SOÁT VNPAY (#operations-container)
+ * 3. CỔNG ĐIỀU PHỐI ĐƠN HÀNG, GHN & ĐỐI SOÁT VNPAY
  * ========================================================================== */
 
 async function loadOperationsPortal() {
@@ -305,7 +308,7 @@ async function loadOperationsPortal() {
   if (!canOrders && !canTx && !canShip) {
     container.innerHTML = `
       <div class="rounded-2xl bg-amber-50 border border-amber-200 p-5 text-amber-800 text-sm">
-        Tài khoản hiện tại không có quyền điều phối (yêu cầu Prime 13, 19 hoặc 29).
+        Tài khoản hiện tại không có quyền điều phối đơn hàng.
       </div>
     `;
     return;
@@ -339,7 +342,7 @@ async function loadOperationsPortal() {
   try {
     await Promise.all(jobs);
   } catch (err) {
-    showToast(`Lỗi tải dữ liệu Điều phối (${err.status}): ${err.message}`, "error");
+    showToast(`Lỗi tải dữ liệu điều phối: ${err.message}`, "error");
   }
 
   renderOperationsPortal({ canOrders, canTx, canFeeOrTrack, canShip });
@@ -428,16 +431,16 @@ function renderOperationsPortal(perms) {
             <label class="text-xs text-slate-600 font-medium">Lọc trạng thái:</label>
             <select id="ops-order-status-filter" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white">
               <option value="" ${opsState.orderStatusFilter === "" ? "selected" : ""}>Tất cả</option>
-              <option value="PENDING_PAYMENT" ${opsState.orderStatusFilter === "PENDING_PAYMENT" ? "selected" : ""}>PENDING_PAYMENT</option>
-              <option value="PAID" ${opsState.orderStatusFilter === "PAID" ? "selected" : ""}>PAID</option>
-              <option value="PACKING" ${opsState.orderStatusFilter === "PACKING" ? "selected" : ""}>PACKING</option>
-              <option value="SHIPPING" ${opsState.orderStatusFilter === "SHIPPING" ? "selected" : ""}>SHIPPING</option>
-              <option value="DELIVERED" ${opsState.orderStatusFilter === "DELIVERED" ? "selected" : ""}>DELIVERED</option>
-              <option value="CANCELLED" ${opsState.orderStatusFilter === "CANCELLED" ? "selected" : ""}>CANCELLED</option>
+              <option value="PENDING_PAYMENT" ${opsState.orderStatusFilter === "PENDING_PAYMENT" ? "selected" : ""}>Chờ thanh toán</option>
+              <option value="PAID" ${opsState.orderStatusFilter === "PAID" ? "selected" : ""}>Đã thanh toán</option>
+              <option value="PACKING" ${opsState.orderStatusFilter === "PACKING" ? "selected" : ""}>Đang đóng gói</option>
+              <option value="SHIPPING" ${opsState.orderStatusFilter === "SHIPPING" ? "selected" : ""}>Đang giao hàng</option>
+              <option value="DELIVERED" ${opsState.orderStatusFilter === "DELIVERED" ? "selected" : ""}>Đã giao hàng</option>
+              <option value="CANCELLED" ${opsState.orderStatusFilter === "CANCELLED" ? "selected" : ""}>Đã hủy</option>
             </select>
           </div>
           <div class="flex items-center gap-2">
-            <label class="text-xs text-slate-500">Khối lượng mặc định (g):</label>
+            <label class="text-xs text-slate-500">Khối lượng kiện (g):</label>
             <input id="ops-default-weight" type="number" min="500" max="30000" value="2500" class="w-24 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-mono" />
             <button type="button" id="btn-ops-reload" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs hover:bg-slate-50">Làm mới</button>
           </div>
@@ -451,7 +454,7 @@ function renderOperationsPortal(perms) {
                 <th class="py-3 pr-3">Người nhận</th>
                 <th class="py-3 pr-3">Tổng tiền</th>
                 <th class="py-3 pr-3">Trạng thái</th>
-                <th class="py-3 pr-4 text-right">Thao tác điều phối</th>
+                <th class="py-3 pr-4 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">${rows}</tbody>
@@ -483,11 +486,11 @@ function renderOperationsPortal(perms) {
           <div class="flex items-center gap-2">
             <select id="ops-tx-status-filter" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white">
               <option value="" ${opsState.txStatusFilter === "" ? "selected" : ""}>Tất cả trạng thái</option>
-              <option value="INITIATED" ${opsState.txStatusFilter === "INITIATED" ? "selected" : ""}>INITIATED</option>
-              <option value="SUCCESS" ${opsState.txStatusFilter === "SUCCESS" ? "selected" : ""}>SUCCESS</option>
-              <option value="FAILED" ${opsState.txStatusFilter === "FAILED" ? "selected" : ""}>FAILED</option>
+              <option value="INITIATED" ${opsState.txStatusFilter === "INITIATED" ? "selected" : ""}>Đang khởi tạo</option>
+              <option value="SUCCESS" ${opsState.txStatusFilter === "SUCCESS" ? "selected" : ""}>Thành công</option>
+              <option value="FAILED" ${opsState.txStatusFilter === "FAILED" ? "selected" : ""}>Thất bại</option>
             </select>
-            <input id="ops-tx-order-filter" type="text" value="${escapeHtml(opsState.txOrderIdFilter)}" placeholder="Lọc theo UUID order_id..." class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-64" />
+            <input id="ops-tx-order-filter" type="text" value="${escapeHtml(opsState.txOrderIdFilter)}" placeholder="Lọc theo mã đơn hàng..." class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-64" />
             <button type="button" id="btn-ops-tx-search" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold">Lọc</button>
           </div>
           <button type="button" id="btn-ops-reload" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs hover:bg-slate-50">Làm mới</button>
@@ -497,8 +500,8 @@ function renderOperationsPortal(perms) {
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
               <tr>
-                <th class="py-3 pl-4 pr-3">vnp_TxnRef</th>
-                <th class="py-3 pr-3">Order ID</th>
+                <th class="py-3 pl-4 pr-3">Mã tham chiếu</th>
+                <th class="py-3 pr-3">Mã đơn hàng</th>
                 <th class="py-3 pr-3">Số tiền</th>
                 <th class="py-3 pr-3">Cổng</th>
                 <th class="py-3 pr-3">Trạng thái</th>
@@ -513,18 +516,18 @@ function renderOperationsPortal(perms) {
   } else if (opsState.activeSubTab === "fee" && perms.canFeeOrTrack) {
     mainContent = `
       <form id="ops-fee-form" class="max-w-lg space-y-3 bg-slate-50 rounded-2xl border border-slate-200 p-4">
-        <h3 class="text-sm font-bold text-slate-900">Ước tính cước vận chuyển GHN (Prime 23)</h3>
+        <h3 class="text-sm font-bold text-slate-900">Ước tính cước vận chuyển GHN</h3>
         <div class="grid grid-cols-3 gap-2">
           <div>
-            <label class="block text-xs text-slate-600 mb-1">to_district_id</label>
+            <label class="block text-xs text-slate-600 mb-1">Mã quận</label>
             <input id="fee-district" type="number" required value="1449" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
           </div>
           <div>
-            <label class="block text-xs text-slate-600 mb-1">to_ward_code</label>
+            <label class="block text-xs text-slate-600 mb-1">Mã phường</label>
             <input id="fee-ward" type="text" required value="20701" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
           </div>
           <div>
-            <label class="block text-xs text-slate-600 mb-1">weight_gram</label>
+            <label class="block text-xs text-slate-600 mb-1">Khối lượng (g)</label>
             <input id="fee-weight" type="number" required value="2500" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
           </div>
         </div>
@@ -538,47 +541,44 @@ function renderOperationsPortal(perms) {
 
   container.innerHTML = `
     <div class="space-y-6">
-      <!-- Thanh sub-tabs -->
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
         <div class="flex flex-wrap gap-2">
-          ${tabBtn("orders", "1. Điều phối & Vận đơn (Prime 13, 29)", perms.canOrders)}
-          ${tabBtn("transactions", "2. Đối soát VNPay (Prime 19)", perms.canTx)}
-          ${tabBtn("fee", "3. Tính cước GHN (Prime 23)", perms.canFeeOrTrack)}
+          ${tabBtn("orders", "1. Đơn hàng & Vận đơn", perms.canOrders)}
+          ${tabBtn("transactions", "2. Đối soát VNPay", perms.canTx)}
+          ${tabBtn("fee", "3. Ước tính cước GHN", perms.canFeeOrTrack)}
         </div>
       </div>
 
       ${mainContent}
 
-      <!-- HỘP MÔ PHỎNG CALLBACK 2 CHIỀU (DEMO LOCAL) -->
+      <!-- Hộp mô phỏng Callback 2 chiều -->
       <div class="rounded-2xl border border-sky-200 bg-sky-50/50 p-5 space-y-4">
         <div>
-          <h3 class="text-sm font-bold text-slate-900">Hộp Mô phỏng Callback 2 Chiều (Dành cho Demo Local)</h3>
-          <p class="text-xs text-slate-500">Minh họa luồng Server-to-Server chiều về từ GHN Webhook & VNPay IPN cùng cơ chế chống xử lý lặp (Idempotency).</p>
+          <h3 class="text-sm font-bold text-slate-900">Công cụ Mô phỏng Callback 2 Chiều</h3>
+          <p class="text-xs text-slate-500">Kiểm thử nhanh tín hiệu giao hàng GHN Webhook và đối soát VNPay IPN ngay trên môi trường Demo.</p>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <!-- GHN Webhook Simulator -->
           <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <h4 class="text-xs font-bold uppercase text-purple-700">A. Giả lập GHN Webhook (POST /deliveries/ghn-webhook)</h4>
+            <h4 class="text-xs font-bold uppercase text-purple-700">A. Giả lập trạng thái GHN Webhook</h4>
             <div class="grid grid-cols-2 gap-2">
-              <input id="sim-ghn-code" type="text" value="${escapeHtml(opsState.lastWebhookOrderCode)}" placeholder="Mã vận đơn (VD: GHNMOCK...)" class="px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono" />
-              <input id="sim-ghn-token" type="text" value="${escapeHtml(opsState.lastWebhookToken)}" placeholder="X-GHN-Token" class="px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono" />
+              <input id="sim-ghn-code" type="text" value="${escapeHtml(opsState.lastWebhookOrderCode)}" placeholder="Mã vận đơn GHN..." class="px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono" />
+              <input id="sim-ghn-token" type="text" value="${escapeHtml(opsState.lastWebhookToken)}" placeholder="Token xác thực GHN" class="px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono" />
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" data-sim-ghn="delivering" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700">delivering</button>
-              <button type="button" data-sim-ghn="delivered" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">delivered (Hoàn tất)</button>
-              <button type="button" data-sim-ghn="returned" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">returned (Hoàn kho)</button>
-              <button type="button" id="btn-sim-ghn-bad-token" class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-300">Sai Token (401)</button>
+              <button type="button" data-sim-ghn="delivering" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700">Đang giao</button>
+              <button type="button" data-sim-ghn="delivered" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Đã giao xong</button>
+              <button type="button" data-sim-ghn="returned" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">Hoàn hàng trả kho</button>
+              <button type="button" id="btn-sim-ghn-bad-token" class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-300">Thử sai Token</button>
             </div>
           </div>
 
-          <!-- VNPay IPN Simulator -->
           <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <h4 class="text-xs font-bold uppercase text-blue-700">B. Giả lập VNPay IPN (GET /payments/vnpay-ipn)</h4>
-            <input id="sim-vnpay-url" type="text" value="${escapeHtml(lastMockUrl)}" placeholder="Dán payment_url chế độ mock..." class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono" />
+            <h4 class="text-xs font-bold uppercase text-blue-700">B. Giả lập đối soát VNPay IPN</h4>
+            <input id="sim-vnpay-url" type="text" value="${escapeHtml(lastMockUrl)}" placeholder="Dán URL thanh toán Mock..." class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono" />
             <div class="flex flex-wrap gap-2">
-              <button type="button" id="btn-sim-ipn-valid" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Gửi IPN hợp lệ (00 / 02)</button>
-              <button type="button" id="btn-sim-ipn-tamper" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">Sai chữ ký (97)</button>
+              <button type="button" id="btn-sim-ipn-valid" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Gửi IPN hợp lệ</button>
+              <button type="button" id="btn-sim-ipn-tamper" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">Thử sai chữ ký</button>
             </div>
           </div>
         </div>
@@ -612,21 +612,19 @@ function bindOperationsEvents() {
     loadOperationsPortal();
   });
 
-  // Đóng gói đơn (Prime 13)
   document.querySelectorAll("[data-pack-order]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const orderId = btn.dataset.packOrder;
       try {
         await apiFetch(`/api/v1/orders/${encodeURIComponent(orderId)}/pack`, { method: "PATCH" });
-        showToast(`Đã chuyển đơn ${orderId.slice(0, 8)} sang PACKING!`, "success");
+        showToast(`Đã xác nhận đóng gói đơn ${orderId.slice(0, 8)}!`, "success");
         await loadOperationsPortal();
       } catch (err) {
-        showToast(`Lỗi đóng gói (${err.status}): ${err.message}`, "error");
+        showToast(`Lỗi đóng gói: ${err.message}`, "error");
       }
     });
   });
 
-  // Tạo vận đơn GHN (Prime 29)
   document.querySelectorAll("[data-ship-order]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const orderId = btn.dataset.shipOrder;
@@ -639,12 +637,12 @@ function bindOperationsEvents() {
         const d = res.data || {};
         opsState.lastWebhookOrderCode = d.tracking_code || "";
         showToast(
-          `Tạo vận đơn ${d.tracking_code} thành công! Cước đối soát GHN: ${formatVND(d.shipping_fee)}`,
+          `Tạo vận đơn ${d.tracking_code} thành công • Cước GHN: ${formatVND(d.shipping_fee)}`,
           "success"
         );
         await loadOperationsPortal();
       } catch (err) {
-        showToast(`Lỗi tạo vận đơn (${err.status}): ${err.message}`, "error");
+        showToast(`Lỗi tạo vận đơn: ${err.message}`, "error");
       }
     });
   });
@@ -662,7 +660,6 @@ function bindOperationsEvents() {
     });
   });
 
-  // Form tính cước GHN
   document.getElementById("ops-fee-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const out = document.getElementById("ops-fee-result");
@@ -679,11 +676,10 @@ function bindOperationsEvents() {
       out.classList.remove("hidden");
       out.innerHTML = `<b>${escapeHtml(d.provider)}</b>: <span class="text-rose-600 font-bold">${formatVND(d.shipping_fee)}</span> — ${escapeHtml(d.note || "")}`;
     } catch (err) {
-      showToast(`Lỗi tính cước (${err.status}): ${err.message}`, "error");
+      showToast(`Lỗi tính cước: ${err.message}`, "error");
     }
   });
 
-  // Hộp mô phỏng GHN Webhook
   const logBox = document.getElementById("sim-callback-log");
   const sendGhnWebhook = async (statusVal, overrideToken = null) => {
     const code = document.getElementById("sim-ghn-code")?.value.trim();
@@ -717,7 +713,7 @@ function bindOperationsEvents() {
         await loadOperationsPortal();
         document.getElementById("btn-reload-store")?.click();
       } else {
-        showToast(`Webhook bị từ chối (${resp.status}): ${body.message || body.error_code}`, "error");
+        showToast(`Webhook bị từ chối: ${body.message || body.error_code}`, "error");
       }
     } catch (err) {
       showToast(`Lỗi gửi Webhook: ${err.message}`, "error");
@@ -731,11 +727,10 @@ function bindOperationsEvents() {
     sendGhnWebhook("delivered", "WRONG_GHN_TOKEN");
   });
 
-  // Hộp mô phỏng VNPay IPN
   const triggerVnpaySim = async (tamper) => {
     let url = document.getElementById("sim-vnpay-url")?.value.trim();
     if (!url) {
-      showToast("Chưa có URL IPN mock. Hãy bấm Thanh toán VNPay ở tab Đơn của tôi trước.", "warning");
+      showToast("Chưa có URL thanh toán Mock. Hãy bấm Thanh toán VNPay ở tab Đơn của tôi trước.", "warning");
       return;
     }
     if (tamper) {
@@ -750,7 +745,7 @@ function bindOperationsEvents() {
         logBox.classList.remove("hidden");
         logBox.textContent = logText;
       }
-      showToast(`VNPay IPN trả về RspCode ${body.RspCode}: ${body.Message}`, body.RspCode === "00" ? "success" : "info");
+      showToast(`VNPay IPN: ${body.Message}`, body.RspCode === "00" ? "success" : "info");
       if (body.RspCode === "00") {
         await loadOperationsPortal();
       }
@@ -762,10 +757,6 @@ function bindOperationsEvents() {
   document.getElementById("btn-sim-ipn-valid")?.addEventListener("click", () => triggerVnpaySim(false));
   document.getElementById("btn-sim-ipn-tamper")?.addEventListener("click", () => triggerVnpaySim(true));
 }
-
-/* ============================================================================
- * 4. ĐĂNG KÝ SỰ KIỆN DÙNG CHUNG
- * ========================================================================== */
 
 document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("soa:pay-order", (e) => {

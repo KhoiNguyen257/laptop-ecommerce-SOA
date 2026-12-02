@@ -7,6 +7,7 @@ import {
   showToast,
   switchView,
 } from "./api.js";
+import { resolveLaptopImage } from "./laptop_images.js";
 
 const FALLBACK_LAPTOP_SVG =
   "data:image/svg+xml;charset=UTF-8," +
@@ -22,13 +23,13 @@ const FALLBACK_LAPTOP_SVG =
   );
 
 const POPULAR_DISTRICTS = [
-  { label: "Quận 7, TP.HCM (1449 / 20701)", districtId: 1449, wardCode: "20701" },
-  { label: "Quận 1, TP.HCM (1442 / 20101)", districtId: 1442, wardCode: "20101" },
-  { label: "Quận 3, TP.HCM (1444 / 20301)", districtId: 1444, wardCode: "20301" },
-  { label: "Quận 5, TP.HCM (1447 / 20501)", districtId: 1447, wardCode: "20501" },
-  { label: "Quận 10, TP.HCM (1452 / 21001)", districtId: 1452, wardCode: "21001" },
-  { label: "Quận Bình Thạnh, TP.HCM (1458 / 21801)", districtId: 1458, wardCode: "21801" },
-  { label: "TP. Thủ Đức, TP.HCM (1462 / 21601)", districtId: 1462, wardCode: "21601" },
+  { label: "Quận 7, TP.HCM", districtId: 1449, wardCode: "20701" },
+  { label: "Quận 1, TP.HCM", districtId: 1442, wardCode: "20101" },
+  { label: "Quận 3, TP.HCM", districtId: 1444, wardCode: "20301" },
+  { label: "Quận 5, TP.HCM", districtId: 1447, wardCode: "20501" },
+  { label: "Quận 10, TP.HCM", districtId: 1452, wardCode: "21001" },
+  { label: "Quận Bình Thạnh, TP.HCM", districtId: 1458, wardCode: "21801" },
+  { label: "TP. Thủ Đức, TP.HCM", districtId: 1462, wardCode: "21601" },
 ];
 
 const KNOWN_BRANDS = ["Lenovo", "Asus", "Dell", "HP", "MSI", "Acer", "Apple"];
@@ -49,7 +50,7 @@ const state = {
     status: "all",
     search: "",
   },
-  inventoryFormMode: null, // null | "create" | "edit"
+  inventoryFormMode: null,
   editingProductId: null,
   activeDetailProduct: null,
   storeFetchSeq: 0,
@@ -66,18 +67,10 @@ const state = {
  * HELPERS CHUNG
  * ========================================================================== */
 
-function safeImageUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== "string") return FALLBACK_LAPTOP_SVG;
-  const trimmed = rawUrl.trim();
-  if (
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("/") ||
-    trimmed.startsWith("data:image/")
-  ) {
-    return trimmed;
-  }
-  return FALLBACK_LAPTOP_SVG;
+function getProductImageAttrs(product) {
+  const { src, localFallback } = resolveLaptopImage(product);
+  const finalSrc = src || FALLBACK_LAPTOP_SVG;
+  return `data-fallback-img="1" data-local-fallback="${escapeHtml(localFallback)}" src="${escapeHtml(finalSrc)}"`;
 }
 
 function getAvailableStock(product) {
@@ -93,7 +86,7 @@ function formatWeight(weightGram) {
   const grams = Number(weightGram);
   if (!Number.isFinite(grams) || grams <= 0) return "Chưa rõ";
   const kg = (grams / 1000).toFixed(2).replace(/\.?0+$/, "");
-  return `${kg} kg (${grams.toLocaleString("vi-VN")} g)`;
+  return `${kg} kg`;
 }
 
 function formatDateTime(isoString) {
@@ -184,7 +177,7 @@ function syncCartWithLatestProducts(products) {
 
 function addItemToCart(product, quantity) {
   if (!hasPrime(7)) {
-    showToast("Tài khoản hiện tại không có quyền đặt hàng (Prime 7).", "warning");
+    showToast("Tài khoản hiện tại không có quyền đặt hàng.", "warning");
     return false;
   }
 
@@ -204,10 +197,7 @@ function addItemToCart(product, quantity) {
       existing.quantity = available;
       existing.available_stock = available;
       saveCart(cart);
-      showToast(
-        `Đã đạt giới hạn tồn kho khả dụng (${available} máy) cho ${product.name}.`,
-        "warning"
-      );
+      showToast(`Đã đạt giới hạn tồn kho khả dụng (${available} máy).`, "warning");
       return true;
     }
     existing.quantity = newQty;
@@ -268,7 +258,7 @@ function getOrderStatusMeta(orderStatus) {
 }
 
 /* ============================================================================
- * 1. TRANG CỬA HÀNG LAPTOP (#store-product-grid, bộ lọc, 403 Prime 2, Modal)
+ * 1. TRANG CỬA HÀNG LAPTOP
  * ========================================================================== */
 
 function syncBrandFilterUI() {
@@ -325,9 +315,7 @@ function buildFilterSummaryText() {
   if (state.filters.keyword) parts.push(`Từ khóa: "${state.filters.keyword}"`);
   if (state.filters.minPrice !== "" || state.filters.maxPrice !== "") {
     if (state.filters.minPrice && state.filters.maxPrice) {
-      parts.push(
-        `Giá: ${formatVND(state.filters.minPrice)} - ${formatVND(state.filters.maxPrice)}`
-      );
+      parts.push(`Giá: ${formatVND(state.filters.minPrice)} - ${formatVND(state.filters.maxPrice)}`);
     } else if (state.filters.minPrice) {
       parts.push(`Giá từ ${formatVND(state.filters.minPrice)}`);
     } else if (state.filters.maxPrice) {
@@ -350,7 +338,7 @@ async function loadStoreProducts() {
   countEl.textContent = "Đang tải sản phẩm...";
   grid.innerHTML = `
     <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-400">
-      Đang tải danh sách laptop từ Product Service...
+      Đang tải danh sách laptop...
     </div>
   `;
 
@@ -376,32 +364,32 @@ async function loadStoreProducts() {
       const auth = getAuth();
       const email = auth?.user?.email || "Tài khoản hiện tại";
       const permProduct = auth?.user?.perm_product ?? "N/A";
-      countEl.textContent = "Truy cập cửa hàng bị chặn (HTTP 403)";
+      countEl.textContent = "Truy cập cửa hàng bị chặn";
       alertEl.innerHTML = `
         <div class="flex flex-col gap-2">
           <div class="flex items-center gap-2">
             <span class="px-2 py-0.5 rounded-md bg-rose-600 text-white text-xs font-bold">HTTP 403</span>
-            <h3 class="font-bold text-sm text-rose-800">Không có quyền xem danh mục Cửa hàng (Yêu cầu Prime 2)</h3>
+            <h3 class="font-bold text-sm text-rose-800">Tài khoản không có quyền xem danh mục Cửa hàng</h3>
           </div>
           <p class="text-sm text-rose-700">${escapeHtml(err.message)}</p>
           <p class="text-xs text-rose-600 font-mono">
-            Tài khoản: ${escapeHtml(email)} • perm_product = ${escapeHtml(permProduct)} • Mã lỗi: ${escapeHtml(err.errorCode || "FORBIDDEN")}
+            Tài khoản: ${escapeHtml(email)} • Mã tích quyền: ${escapeHtml(permProduct)}
           </p>
           <p class="text-xs text-slate-600 bg-white/80 rounded-xl p-3 border border-rose-100 mt-1">
-            Theo cơ chế phân quyền Số nguyên tố O(1), tài khoản quản trị IAM không mang thừa số <b>Prime 2</b> nên bị API Gateway chặn truy cập cửa hàng.
-            Hãy đăng xuất về khách vãng lai hoặc đăng nhập bằng tài khoản có Prime 2 (Khách hàng / Quản lý kho) để xem laptop.
+            Tài khoản quản trị IAM được tách bạch khỏi nghiệp vụ bán hàng (không chứa thừa số nguyên tố 2).
+            Hãy đăng xuất hoặc chuyển sang tài khoản Khách hàng / Quản lý kho để xem sản phẩm.
           </p>
         </div>
       `;
     } else {
       countEl.textContent = "Không thể tải sản phẩm";
       alertEl.innerHTML = `
-        <p class="font-semibold text-sm">Lỗi tải danh sách laptop (HTTP ${escapeHtml(err.status || "ERR")} — ${escapeHtml(err.errorCode || "NETWORK_ERROR")})</p>
-        <p class="text-xs mt-1">${escapeHtml(err.message || "Không thể kết nối tới API Gateway")}</p>
+        <p class="font-semibold text-sm">Lỗi tải danh sách laptop</p>
+        <p class="text-xs mt-1">${escapeHtml(err.message || "Không thể kết nối tới máy chủ")}</p>
       `;
     }
 
-    showToast(`HTTP ${err.status || "ERR"}: ${err.message}`, "error");
+    showToast(err.message, "error");
   }
 }
 
@@ -423,7 +411,7 @@ function renderStoreGrid(items) {
           ${
             hasFilter
               ? "Thử thay đổi từ khóa, thương hiệu hoặc khoảng giá đang lọc."
-              : "Chưa có sản phẩm laptop nào đang mở bán trong cơ sở dữ liệu."
+              : "Hiện chưa có mẫu laptop nào đang mở bán."
           }
         </p>
         ${
@@ -470,10 +458,9 @@ function renderStoreGrid(items) {
                 ${stockBadge}
               </div>
               <img
-                data-fallback-img="1"
-                src="${escapeHtml(safeImageUrl(p.image_url))}"
+                ${getProductImageAttrs(p)}
                 alt="${escapeHtml(p.name)}"
-                class="w-full h-36 object-contain transition-transform duration-200 group-hover:scale-105"
+                class="w-full h-36 object-contain rounded-lg transition-transform duration-200 group-hover:scale-105"
                 loading="lazy"
               />
             </div>
@@ -544,7 +531,7 @@ async function openProductDetailModal(productId) {
   } catch (err) {
     if (!cached) {
       closeProductDetailModal();
-      showToast(`Không tải được chi tiết sản phẩm (${err.status}): ${err.message}`, "error");
+      showToast(`Không tải được chi tiết sản phẩm: ${err.message}`, "error");
     }
   }
 }
@@ -563,9 +550,9 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
   const standardSpecRows = [
     ["CPU", specs.cpu || "—"],
     ["RAM", specs.ram || "—"],
-    ["Ổ cứng (Storage)", specs.storage || "—"],
-    ["Card đồ họa (GPU)", specs.gpu || "—"],
-    ["Màn hình (Display)", specs.display || "—"],
+    ["Ổ cứng", specs.storage || "—"],
+    ["Card đồ họa", specs.gpu || "—"],
+    ["Màn hình", specs.display || "—"],
     ["Trọng lượng", formatWeight(specs.weight_gram)],
   ];
 
@@ -634,7 +621,7 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
     buySectionHtml = `
       <div class="pt-4 border-t border-slate-100">
         <div class="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-800 flex flex-wrap items-center justify-between gap-2">
-          <span>Vui lòng đăng nhập tài khoản Khách hàng (<b>Prime 7</b>) để thêm vào giỏ và đặt mua.</span>
+          <span>Đăng nhập tài khoản Khách hàng để thêm vào giỏ và đặt mua.</span>
           <button type="button" id="btn-detail-open-login" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-700">
             Đăng nhập
           </button>
@@ -645,7 +632,7 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
     buySectionHtml = `
       <div class="pt-4 border-t border-slate-100">
         <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600">
-          Tài khoản hiện tại không có quyền đặt mua (<b>Prime 7</b>). Chỉ tài khoản mang thừa số Prime 7 mới được thêm vào giỏ và tạo đơn hàng.
+          Tài khoản hiện tại không có quyền đặt mua hàng.
         </div>
       </div>
     `;
@@ -666,16 +653,15 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
         <div class="md:col-span-5 flex flex-col gap-3">
           <div class="bg-slate-50 rounded-2xl border border-slate-100 p-4 flex items-center justify-center min-h-[220px]">
             <img
-              data-fallback-img="1"
-              src="${escapeHtml(safeImageUrl(product.image_url))}"
+              ${getProductImageAttrs(product)}
               alt="${escapeHtml(product.name)}"
-              class="w-full max-h-56 object-contain"
+              class="w-full max-h-56 object-contain rounded-lg"
             />
           </div>
           <div class="rounded-xl bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800 space-y-1">
-            <p class="font-semibold">Chính sách LaptopSOA</p>
-            <p>• Miễn phí giao hàng toàn quốc (Freeship 0đ)</p>
-            <p>• Tự động giữ chỗ tồn kho 2 bước an toàn</p>
+            <p class="font-semibold">Chính sách mua hàng</p>
+            <p>• Miễn phí giao hàng toàn quốc</p>
+            <p>• Giữ chỗ tồn kho ngay khi tạo đơn</p>
           </div>
         </div>
 
@@ -686,11 +672,7 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
                 ${escapeHtml(product.brand)}
               </span>
               <span class="text-xs font-mono text-slate-400">SKU: ${escapeHtml(product.sku)}</span>
-              ${
-                isRefreshing
-                  ? `<span class="text-[11px] text-slate-400">(đang đồng bộ kho...)</span>`
-                  : ""
-              }
+              ${isRefreshing ? `<span class="text-[11px] text-slate-400">Đang cập nhật tồn kho...</span>` : ""}
             </div>
 
             <h2 class="text-xl font-bold text-slate-900 mb-2 pr-8">${escapeHtml(product.name)}</h2>
@@ -703,7 +685,7 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
             </div>
 
             <div class="bg-slate-50 rounded-xl border border-slate-200 p-3.5">
-              <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Thông số kỹ thuật chi tiết</h3>
+              <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Thông số kỹ thuật</h3>
               <dl class="divide-y divide-slate-200/70 text-xs">
                 ${standardSpecRows
                   .map(
@@ -773,7 +755,7 @@ function renderProductDetailModalContent(product, isRefreshing = false) {
 }
 
 /* ============================================================================
- * 2. GIỎ HÀNG & ĐẶT HÀNG FREESHIP 0Đ (#btn-open-cart, #cart-count, #cart-modal)
+ * 2. GIỎ HÀNG & ĐẶT HÀNG
  * ========================================================================== */
 
 function closeCartModal() {
@@ -854,7 +836,7 @@ function renderCartModal() {
       ? `
         <div class="rounded-2xl border border-dashed border-slate-200 p-8 text-center space-y-3">
           <p class="text-sm font-medium text-slate-700">Giỏ hàng của bạn đang trống</p>
-          <p class="text-xs text-slate-400">Hãy chọn laptop từ cửa hàng để trải nghiệm đặt hàng Freeship 0đ.</p>
+          <p class="text-xs text-slate-400">Hãy chọn laptop từ cửa hàng để đặt mua với ưu đãi miễn phí vận chuyển.</p>
           <button type="button" id="btn-cart-browse" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">
             Tiếp tục xem laptop
           </button>
@@ -870,8 +852,7 @@ function renderCartModal() {
               return `
                 <div class="flex gap-3 p-3 rounded-xl border border-slate-200 bg-white">
                   <img
-                    data-fallback-img="1"
-                    src="${escapeHtml(safeImageUrl(it.image_url))}"
+                    ${getProductImageAttrs(it)}
                     alt="${escapeHtml(it.name)}"
                     class="w-16 h-16 rounded-lg bg-slate-50 object-contain p-1 shrink-0"
                   />
@@ -941,11 +922,10 @@ function renderCartModal() {
 
       <div class="mb-5 pr-8">
         <h2 class="text-xl font-bold text-slate-900">Giỏ hàng & Đặt hàng</h2>
-        <p class="text-xs text-slate-500">Chính sách Freeship 0đ • Giữ kho 2 bước ngay khi xác nhận đặt mua (Prime 7)</p>
+        <p class="text-xs text-slate-500">Miễn phí vận chuyển toàn quốc • Giữ chỗ tồn kho ngay khi đặt mua</p>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Cột trái: Danh sách món & Tổng tiền -->
         <div class="lg:col-span-7 space-y-4">
           ${itemsHtml}
 
@@ -956,7 +936,7 @@ function renderCartModal() {
             </div>
             <div class="flex items-center justify-between text-slate-600">
               <span>Phí vận chuyển</span>
-              <span class="font-semibold text-emerald-600">0đ (Freeship)</span>
+              <span class="font-semibold text-emerald-600">Miễn phí</span>
             </div>
             <hr class="border-slate-200" />
             <div class="flex items-center justify-between text-base font-bold">
@@ -966,10 +946,9 @@ function renderCartModal() {
           </div>
         </div>
 
-        <!-- Cột phải: Thông tin giao hàng -->
         <div class="lg:col-span-5">
           <div class="rounded-2xl border border-slate-200 p-4 bg-white">
-            <h3 class="text-sm font-bold text-slate-900 mb-3">Thông tin nhận hàng (GHN)</h3>
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Thông tin nhận hàng</h3>
             <div id="cart-checkout-error" class="hidden mb-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700"></div>
 
             <form id="cart-checkout-form" class="space-y-3">
@@ -1015,19 +994,19 @@ function renderCartModal() {
               </div>
 
               <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Chọn nhanh Quận/Huyện TP.HCM</label>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Khu vực giao hàng nhanh</label>
                 <select
                   id="checkout-district-preset"
                   class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:outline-none focus:border-blue-500"
                 >
-                  <option value="">-- Hoặc tự nhập mã Quận / Phường bên dưới --</option>
+                  <option value="">-- Chọn quận/huyện TP.HCM --</option>
                   ${districtPresetOptions}
                 </select>
               </div>
 
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">to_district_id *</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Mã quận GHN *</label>
                   <input
                     id="checkout-district-id"
                     type="number"
@@ -1040,7 +1019,7 @@ function renderCartModal() {
                   />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-700 mb-1">to_ward_code *</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Mã phường GHN *</label>
                   <input
                     id="checkout-ward-code"
                     type="text"
@@ -1057,7 +1036,7 @@ function renderCartModal() {
               ${
                 !canOrder
                   ? `<p class="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5">
-                       Tài khoản không có quyền <b>Prime 7</b> (Đặt mua đơn hàng).
+                       Tài khoản hiện tại không có quyền đặt mua đơn hàng.
                      </p>`
                   : ""
               }
@@ -1068,7 +1047,7 @@ function renderCartModal() {
                 ${cart.length === 0 || !canOrder ? "disabled" : ""}
                 class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition"
               >
-                Đặt mua • ${formatVND(subtotal)} (Freeship 0đ)
+                Xác nhận đặt mua • ${formatVND(subtotal)}
               </button>
             </form>
           </div>
@@ -1128,7 +1107,7 @@ async function handleCreateOrderSubmit(e) {
   }
 
   if (!hasPrime(7)) {
-    showCheckoutError("Bạn không có quyền đặt hàng (yêu cầu Prime 7).");
+    showCheckoutError("Bạn không có quyền đặt hàng.");
     return;
   }
 
@@ -1159,11 +1138,11 @@ async function handleCreateOrderSubmit(e) {
     return;
   }
   if (!Number.isInteger(toDistrictId) || toDistrictId <= 0) {
-    showCheckoutError("to_district_id phải là số nguyên dương (ví dụ: 1449).");
+    showCheckoutError("Mã quận GHN phải là số nguyên dương.");
     return;
   }
   if (toWardCode.length < 1 || toWardCode.length > 20) {
-    showCheckoutError("Vui lòng nhập mã phường/xã (to_ward_code, ví dụ: 20701).");
+    showCheckoutError("Vui lòng nhập mã phường GHN.");
     return;
   }
 
@@ -1197,30 +1176,27 @@ async function handleCreateOrderSubmit(e) {
     closeCartModal();
 
     showToast(
-      `Đặt đơn ${createdOrder?.order_id ? createdOrder.order_id.slice(0, 8) : ""} thành công (Freeship 0đ)!`,
+      `Đặt đơn ${createdOrder?.order_id ? createdOrder.order_id.slice(0, 8) : ""} thành công!`,
       "success"
     );
 
-    // Tải lại sản phẩm để available_stock giảm ngay lập tức và chuyển sang tab Đơn của tôi
     loadStoreProducts();
     switchView("my-orders");
   } catch (err) {
-    showCheckoutError(
-      `Đặt hàng thất bại (HTTP ${err.status || "ERR"} - ${err.errorCode || "ERROR"}): ${err.message}`
-    );
+    showCheckoutError(`Đặt hàng thất bại: ${err.message}`);
     if (submitBtn) {
       submitBtn.disabled = false;
       const subtotal = cart.reduce(
         (sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0),
         0
       );
-      submitBtn.textContent = `Đặt mua • ${formatVND(subtotal)} (Freeship 0đ)`;
+      submitBtn.textContent = `Xác nhận đặt mua • ${formatVND(subtotal)}`;
     }
   }
 }
 
 /* ============================================================================
- * 3. TAB ĐƠN HÀNG CỦA TÔI (#my-orders-container, Prime 11, Events VNPay & GHN)
+ * 3. ĐƠN HÀNG CỦA TÔI
  * ========================================================================== */
 
 async function loadMyOrders() {
@@ -1231,7 +1207,7 @@ async function loadMyOrders() {
     state.myOrders = [];
     container.innerHTML = `
       <div class="rounded-2xl bg-amber-50 border border-amber-200 p-5 text-amber-800 text-sm">
-        Tài khoản hiện tại không có quyền xem danh sách đơn hàng cá nhân (<b>Prime 11</b>).
+        Tài khoản hiện tại không có quyền xem danh sách đơn hàng cá nhân.
       </div>
     `;
     return;
@@ -1247,11 +1223,10 @@ async function loadMyOrders() {
   } catch (err) {
     container.innerHTML = `
       <div class="rounded-2xl bg-rose-50 border border-rose-200 p-5 text-rose-700 text-sm">
-        <b>HTTP ${escapeHtml(err.status || "ERR")} (${escapeHtml(err.errorCode || "ERROR")}):</b>
         ${escapeHtml(err.message)}
       </div>
     `;
-    showToast(`Không tải được đơn hàng (${err.status}): ${err.message}`, "error");
+    showToast(`Không tải được đơn hàng: ${err.message}`, "error");
   }
 }
 
@@ -1263,7 +1238,7 @@ function renderMyOrders(orders) {
     container.innerHTML = `
       <div class="rounded-2xl border border-dashed border-slate-200 p-10 text-center space-y-3">
         <p class="text-base font-semibold text-slate-800">Bạn chưa có đơn hàng nào</p>
-        <p class="text-xs text-slate-500">Khám phá các mẫu laptop tại cửa hàng và đặt mua với ưu đãi Freeship 0đ.</p>
+        <p class="text-xs text-slate-500">Khám phá các mẫu laptop tại cửa hàng và đặt mua với ưu đãi miễn phí vận chuyển.</p>
         <button type="button" id="btn-my-orders-go-store" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">
           Đến Cửa hàng Laptop
         </button>
@@ -1323,10 +1298,10 @@ function renderMyOrders(orders) {
             <div>
               <p class="text-xs text-slate-400">Mã đơn hàng</p>
               <p class="text-sm font-mono font-bold text-slate-900">${escapeHtml(order.order_id)}</p>
-              <p class="text-xs text-slate-500 mt-0.5">Tạo lúc: ${escapeHtml(formatDateTime(order.created_at))}</p>
+              <p class="text-xs text-slate-500 mt-0.5">Đặt lúc: ${escapeHtml(formatDateTime(order.created_at))}</p>
             </div>
             <span class="px-3 py-1 rounded-full text-xs font-semibold border ${statusMeta.classes}">
-              ${escapeHtml(statusMeta.label)} (${escapeHtml(order.status)})
+              ${escapeHtml(statusMeta.label)}
             </span>
           </div>
 
@@ -1339,9 +1314,6 @@ function renderMyOrders(orders) {
               <p class="font-semibold text-slate-800">Địa chỉ nhận hàng</p>
               <p>${escapeHtml(addr.receiver_name || "—")} • ${escapeHtml(addr.receiver_phone || "—")}</p>
               <p>${escapeHtml(addr.address || "—")}</p>
-              <p class="text-[11px] font-mono text-slate-400">
-                District ID: ${escapeHtml(addr.to_district_id ?? "—")} • Ward Code: ${escapeHtml(addr.to_ward_code || "—")}
-              </p>
               ${
                 order.tracking_code
                   ? `<p class="pt-1">
@@ -1355,7 +1327,7 @@ function renderMyOrders(orders) {
 
             <div class="md:col-span-5 flex flex-col justify-center md:items-end space-y-1">
               <p class="text-slate-500">Tạm tính: <span class="font-medium text-slate-800">${formatVND(order.subtotal_amount)}</span></p>
-              <p class="text-slate-500">Phí vận chuyển: <span class="font-semibold text-emerald-600">${Number(order.shipping_fee || 0) === 0 ? "0đ (Freeship)" : formatVND(order.shipping_fee)}</span></p>
+              <p class="text-slate-500">Phí vận chuyển: <span class="font-semibold text-emerald-600">${Number(order.shipping_fee || 0) === 0 ? "Miễn phí" : formatVND(order.shipping_fee)}</span></p>
               <p class="text-sm font-bold text-rose-600 pt-1">Tổng tiền: ${formatVND(order.total_amount)}</p>
             </div>
           </div>
@@ -1368,17 +1340,16 @@ function renderMyOrders(orders) {
               : ""
           }
 
-          <!-- Hộp nhập lý do hủy đơn (ẩn mặc định) -->
           ${
             isPendingPayment
               ? `
                 <div class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5" data-cancel-panel="${escapeHtml(order.order_id)}">
-                  <p class="text-xs font-semibold text-amber-900">Xác nhận hủy đơn hàng? Tồn kho đang giữ chỗ sẽ được hoàn trả ngay lập tức.</p>
+                  <p class="text-xs font-semibold text-amber-900">Xác nhận hủy đơn hàng? Tồn kho đang giữ chỗ sẽ được hoàn trả ngay.</p>
                   <input
                     type="text"
                     maxlength="500"
                     data-cancel-reason-input="${escapeHtml(order.order_id)}"
-                    placeholder="Nhập lý do hủy (tùy chọn, VD: Đổi cấu hình laptop khác)..."
+                    placeholder="Nhập lý do hủy (không bắt buộc)..."
                     class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-rose-500"
                   />
                   <div class="flex items-center gap-2">
@@ -1392,7 +1363,7 @@ function renderMyOrders(orders) {
                     <button
                       type="button"
                       data-abort-cancel="${escapeHtml(order.order_id)}"
-                      class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs hover:bg-slate-50"
+                      class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs hover:bg-slate-50"
                     >
                       Quay lại
                     </button>
@@ -1442,25 +1413,20 @@ function renderMyOrders(orders) {
     })
     .join("");
 
-  // Gắn sự kiện liên thông VNPay (Khang)
   container.querySelectorAll("[data-pay-order]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const orderId = btn.dataset.payOrder;
       window.dispatchEvent(new CustomEvent("soa:pay-order", { detail: { orderId } }));
-      showToast(`Đã kích hoạt thanh toán VNPay cho đơn ${orderId.slice(0, 8)}...`, "info");
     });
   });
 
-  // Gắn sự kiện liên thông Tra cứu vận đơn GHN (Khang)
   container.querySelectorAll("[data-track-order]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const orderId = btn.dataset.trackOrder;
       window.dispatchEvent(new CustomEvent("soa:track-order", { detail: { orderId } }));
-      showToast(`Đang mở tra cứu vận đơn cho đơn ${orderId.slice(0, 8)}...`, "info");
     });
   });
 
-  // Gắn sự kiện mở/đóng và xác nhận hủy đơn
   container.querySelectorAll("[data-open-cancel]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const orderId = btn.dataset.openCancel;
@@ -1505,10 +1471,7 @@ async function handleCancelOrder(orderId, cancelReason, btnEl) {
     showToast("Đã hủy đơn hàng và hoàn trả tồn kho khả dụng!", "success");
     await Promise.all([loadMyOrders(), loadStoreProducts()]);
   } catch (err) {
-    showToast(
-      `Không thể hủy đơn (HTTP ${err.status || "ERR"} - ${err.errorCode || "ERROR"}): ${err.message}`,
-      "error"
-    );
+    showToast(`Không thể hủy đơn: ${err.message}`, "error");
     if (btnEl) {
       btnEl.disabled = false;
       btnEl.textContent = "Xác nhận hủy đơn";
@@ -1520,7 +1483,7 @@ async function handleCancelOrder(orderId, cancelReason, btnEl) {
 }
 
 /* ============================================================================
- * 4. CỔNG QUẢN LÝ KHO CHO CATALOG_MANAGER (#inventory-container, Prime 3 & 5)
+ * 4. CỔNG QUẢN LÝ KHO
  * ========================================================================== */
 
 async function loadInventoryPortal() {
@@ -1533,16 +1496,15 @@ async function loadInventoryPortal() {
   if (!canManageCatalog && !canManageStock) {
     container.innerHTML = `
       <div class="rounded-2xl bg-amber-50 border border-amber-200 p-5 text-amber-800 text-sm">
-        Tài khoản hiện tại không có quyền truy cập Cổng Quản lý Kho (yêu cầu <b>Prime 3</b> hoặc <b>Prime 5</b>).
+        Tài khoản hiện tại không có quyền truy cập Quản lý Kho.
       </div>
     `;
     return;
   }
 
-  container.innerHTML = `<p class="text-sm text-slate-400">Đang tải dữ liệu kho từ Product Service...</p>`;
+  container.innerHTML = `<p class="text-sm text-slate-400">Đang tải dữ liệu kho...</p>`;
 
   try {
-    // Tải cả sản phẩm đang bán (is_active=true) và đang ẩn (is_active=false) để quản lý toàn diện
     const [activeRes, inactiveRes] = await Promise.all([
       apiFetch("/api/v1/products?is_active=true"),
       apiFetch("/api/v1/products?is_active=false"),
@@ -1572,11 +1534,10 @@ async function loadInventoryPortal() {
   } catch (err) {
     container.innerHTML = `
       <div class="rounded-2xl bg-rose-50 border border-rose-200 p-5 text-rose-700 text-sm">
-        <b>HTTP ${escapeHtml(err.status || "ERR")} (${escapeHtml(err.errorCode || "ERROR")}):</b>
         ${escapeHtml(err.message)}
       </div>
     `;
-    showToast(`Lỗi tải dữ liệu kho (${err.status}): ${err.message}`, "error");
+    showToast(`Lỗi tải dữ liệu kho: ${err.message}`, "error");
   }
 }
 
@@ -1588,14 +1549,7 @@ function getFilteredInventoryProducts() {
     if (statusFilter === "active" && !p.is_active) return false;
     if (statusFilter === "inactive" && p.is_active) return false;
     if (!keyword) return true;
-    const haystack = [
-      p.name,
-      p.sku,
-      p.brand,
-      p.specs?.cpu,
-      p.specs?.gpu,
-      p.specs?.ram,
-    ]
+    const haystack = [p.name, p.sku, p.brand, p.specs?.cpu, p.specs?.gpu, p.specs?.ram]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -1623,22 +1577,16 @@ function renderInventoryFormHtml() {
       <div class="flex items-center justify-between gap-2 mb-4">
         <div>
           <h3 class="text-base font-bold text-slate-900">
-            ${isEdit ? `Chỉnh sửa Laptop: ${escapeHtml(editing.name)}` : "Thêm Laptop mới vào Catalog"}
+            ${isEdit ? `Chỉnh sửa: ${escapeHtml(editing.name)}` : "Thêm Laptop mới"}
           </h3>
-          <p class="text-xs text-slate-500">
-            ${
-              isEdit
-                ? `API: PUT /api/v1/products/${escapeHtml(editing.id)} (Prime 3)`
-                : "API: POST /api/v1/products (Prime 3)"
-            }
-          </p>
+          <p class="text-xs text-slate-500">Điền đầy đủ thông số kỹ thuật và link ảnh sản phẩm</p>
         </div>
         <button
           type="button"
           id="btn-inv-close-form"
           class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
         >
-          Đóng biểu mẫu
+          Đóng
         </button>
       </div>
 
@@ -1707,13 +1655,13 @@ function renderInventoryFormHtml() {
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-xs font-medium text-slate-700 mb-1">Link ảnh (image_url)</label>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Link ảnh sản phẩm</label>
             <input
               id="inv-image-url"
               type="text"
               maxlength="1000"
               value="${escapeHtml(editing?.image_url || "")}"
-              placeholder="https://images.unsplash.com/..."
+              placeholder="https://..."
               class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -1724,7 +1672,7 @@ function renderInventoryFormHtml() {
                 ? `
                   <label class="block text-xs font-medium text-slate-500 mb-1">Tồn kho hiện tại</label>
                   <div class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-xs text-slate-600">
-                    Tổng: <b>${editing.total_stock}</b> • Đổi ở cột Prime 5
+                    Tổng: <b>${editing.total_stock}</b> máy
                   </div>
                 `
                 : `
@@ -1767,7 +1715,7 @@ function renderInventoryFormHtml() {
             />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">Ổ cứng (Storage) *</label>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Ổ cứng *</label>
             <input
               id="inv-spec-storage"
               type="text"
@@ -1778,7 +1726,7 @@ function renderInventoryFormHtml() {
             />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">Card đồ họa (GPU) *</label>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Card đồ họa *</label>
             <input
               id="inv-spec-gpu"
               type="text"
@@ -1789,7 +1737,7 @@ function renderInventoryFormHtml() {
             />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">Màn hình (Display) *</label>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Màn hình *</label>
             <input
               id="inv-spec-display"
               type="text"
@@ -1822,7 +1770,7 @@ function renderInventoryFormHtml() {
               ${editing ? (editing.is_active ? "checked" : "") : "checked"}
               class="accent-blue-600 rounded"
             />
-            <span>Hiển thị sản phẩm trên Cửa hàng (is_active)</span>
+            <span>Hiển thị sản phẩm trên Cửa hàng</span>
           </label>
 
           <div class="flex items-center gap-2">
@@ -1838,7 +1786,7 @@ function renderInventoryFormHtml() {
               id="btn-inv-submit-form"
               class="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
             >
-              ${isEdit ? "Lưu thay đổi (PUT)" : "Tạo Laptop mới (POST)"}
+              ${isEdit ? "Lưu thay đổi" : "Tạo laptop mới"}
             </button>
           </div>
         </div>
@@ -1889,8 +1837,7 @@ function renderInventoryPortal() {
                 <td class="py-3 pl-4 pr-3 min-w-[240px]">
                   <div class="flex items-start gap-3">
                     <img
-                      data-fallback-img="1"
-                      src="${escapeHtml(safeImageUrl(p.image_url))}"
+                      ${getProductImageAttrs(p)}
                       alt="${escapeHtml(p.name)}"
                       class="w-12 h-12 rounded-lg bg-slate-50 border border-slate-200 object-contain p-1 shrink-0"
                     />
@@ -1988,48 +1935,29 @@ function renderInventoryPortal() {
 
   container.innerHTML = `
     <div class="space-y-5">
-      <!-- Thẻ tổng quan kho -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-          <p class="text-xs text-slate-500">Tổng kho (total_stock)</p>
+          <p class="text-xs text-slate-500">Tổng tồn kho</p>
           <p class="text-xl font-bold font-mono text-slate-900 mt-0.5">${totalUnits} <span class="text-xs font-sans font-normal text-slate-500">máy</span></p>
         </div>
         <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-          <p class="text-xs text-amber-700">Đang giữ chỗ (reserved_stock)</p>
+          <p class="text-xs text-amber-700">Đang giữ chỗ</p>
           <p class="text-xl font-bold font-mono text-amber-800 mt-0.5">${totalReserved} <span class="text-xs font-sans font-normal text-amber-700">máy</span></p>
         </div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
-          <p class="text-xs text-emerald-700">Khả dụng (available_stock)</p>
+          <p class="text-xs text-emerald-700">Sẵn sàng bán</p>
           <p class="text-xl font-bold font-mono text-emerald-800 mt-0.5">${totalAvailable} <span class="text-xs font-sans font-normal text-emerald-700">máy</span></p>
         </div>
       </div>
 
-      <!-- Thanh công cụ quyền & lọc -->
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${
-            canManageCatalog
-              ? "bg-blue-50 text-blue-700 border border-blue-200"
-              : "bg-slate-100 text-slate-400"
-          }">
-            Prime 3: ${canManageCatalog ? "Được Tạo / Sửa Laptop" : "Không có quyền"}
-          </span>
-          <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${
-            canManageStock
-              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-              : "bg-slate-100 text-slate-400"
-          }">
-            Prime 5: ${canManageStock ? "Được Cập nhật Tồn kho" : "Không có quyền"}
-          </span>
-        </div>
-
         <div class="flex flex-wrap items-center gap-2">
           <input
             id="inv-table-search"
             type="text"
             value="${escapeHtml(state.inventoryFilter.search)}"
-            placeholder="Lọc nhanh SKU / tên / hãng..."
-            class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
+            placeholder="Lọc nhanh SKU, tên hoặc hãng..."
+            class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-56 focus:outline-none focus:border-blue-500"
           />
           <select
             id="inv-table-status"
@@ -2039,6 +1967,9 @@ function renderInventoryPortal() {
             <option value="active" ${state.inventoryFilter.status === "active" ? "selected" : ""}>Đang bán</option>
             <option value="inactive" ${state.inventoryFilter.status === "inactive" ? "selected" : ""}>Đang ẩn</option>
           </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             id="btn-inv-reload"
@@ -2062,26 +1993,23 @@ function renderInventoryPortal() {
         </div>
       </div>
 
-      <!-- Hộp báo lỗi nghiệp vụ tồn kho (VD: 409 INVALID_STOCK_LEVEL) -->
       <div id="inventory-stock-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-700"></div>
 
-      <!-- Form Tạo / Sửa Laptop (Prime 3) -->
       ${renderInventoryFormHtml()}
 
-      <!-- Bảng 3 cột tồn kho: Tổng kho | Đang giữ chỗ | Khả dụng -->
       <div class="overflow-x-auto border border-slate-200 rounded-2xl">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>
               <th class="py-3 pl-4 pr-3">Sản phẩm</th>
               <th class="py-3 pr-3">Giá & Cấu hình</th>
-              <th class="py-3 pr-3 text-center">Tổng kho<br/><span class="normal-case font-mono text-[10px]">(total_stock)</span></th>
-              <th class="py-3 pr-3 text-center">Đang giữ chỗ<br/><span class="normal-case font-mono text-[10px]">(reserved_stock)</span></th>
-              <th class="py-3 pr-3 text-center">Khả dụng<br/><span class="normal-case font-mono text-[10px]">(available_stock)</span></th>
+              <th class="py-3 pr-3 text-center">Tổng kho</th>
+              <th class="py-3 pr-3 text-center">Đang giữ chỗ</th>
+              <th class="py-3 pr-3 text-center">Khả dụng</th>
               <th class="py-3 pr-4 text-right">Thao tác</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 px-4">
+          <tbody class="divide-y divide-slate-100">
             ${tableRowsHtml}
           </tbody>
         </table>
@@ -2089,7 +2017,6 @@ function renderInventoryPortal() {
     </div>
   `;
 
-  // Gắn sự kiện thanh công cụ
   document.getElementById("inv-table-search")?.addEventListener("input", (e) => {
     state.inventoryFilter.search = e.target.value;
     renderInventoryPortal();
@@ -2154,7 +2081,7 @@ function closeInventoryForm() {
 async function handleInventoryFormSubmit(e) {
   e.preventDefault();
   if (!hasPrime(3)) {
-    showToast("Tài khoản không có quyền tạo/sửa sản phẩm (Prime 3).", "error");
+    showToast("Tài khoản không có quyền tạo hoặc sửa sản phẩm.", "error");
     return;
   }
 
@@ -2190,11 +2117,11 @@ async function handleInventoryFormSubmit(e) {
   };
 
   if (!Number.isFinite(price) || price <= 0) {
-    showFormError("Giá bán phải là số dương lớn hơn 0.");
+    showFormError("Giá bán phải lớn hơn 0.");
     return;
   }
   if (!Number.isInteger(specs.weight_gram) || specs.weight_gram <= 0) {
-    showFormError("Trọng lượng (weight_gram) phải là số nguyên dương tính theo gram.");
+    showFormError("Trọng lượng phải là số nguyên dương tính theo gram.");
     return;
   }
 
@@ -2213,7 +2140,7 @@ async function handleInventoryFormSubmit(e) {
   if (!isEdit) {
     const totalStock = Number(document.getElementById("inv-total-stock")?.value);
     if (!Number.isInteger(totalStock) || totalStock < 0) {
-      showFormError("Tồn kho ban đầu phải là số nguyên lớn hơn hoặc bằng 0.");
+      showFormError("Tồn kho ban đầu phải là số nguyên không âm.");
       return;
     }
     payload.total_stock = totalStock;
@@ -2221,7 +2148,7 @@ async function handleInventoryFormSubmit(e) {
 
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.textContent = isEdit ? "Đang lưu cập nhật..." : "Đang tạo laptop...";
+    submitBtn.textContent = isEdit ? "Đang lưu..." : "Đang tạo...";
   }
 
   try {
@@ -2236,19 +2163,17 @@ async function handleInventoryFormSubmit(e) {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      showToast("Thêm laptop mới vào Catalog thành công!", "success");
+      showToast("Thêm laptop mới thành công!", "success");
     }
 
     state.inventoryFormMode = null;
     state.editingProductId = null;
     await Promise.all([loadInventoryPortal(), loadStoreProducts()]);
   } catch (err) {
-    showFormError(
-      `Thao tác thất bại (HTTP ${err.status || "ERR"} - ${err.errorCode || "ERROR"}): ${err.message}`
-    );
+    showFormError(`Thao tác thất bại: ${err.message}`);
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = isEdit ? "Lưu thay đổi (PUT)" : "Tạo Laptop mới (POST)";
+      submitBtn.textContent = isEdit ? "Lưu thay đổi" : "Tạo laptop mới";
     }
   }
 }
@@ -2261,12 +2186,12 @@ async function handleUpdateProductStock(productId, newTotalStock) {
   }
 
   if (!hasPrime(5)) {
-    showToast("Tài khoản không có quyền điều chỉnh tồn kho (Prime 5).", "error");
+    showToast("Tài khoản không có quyền điều chỉnh tồn kho.", "error");
     return;
   }
 
   if (!Number.isInteger(newTotalStock) || newTotalStock < 0) {
-    showToast("Tổng tồn kho phải là số nguyên không âm (>= 0).", "warning");
+    showToast("Tổng tồn kho phải là số nguyên không âm.", "warning");
     return;
   }
 
@@ -2277,28 +2202,20 @@ async function handleUpdateProductStock(productId, newTotalStock) {
     });
     const updated = res.data;
     showToast(
-      `Đã cập nhật kho "${updated?.name || ""}" -> Tổng: ${updated?.total_stock}, Khả dụng: ${updated?.available_stock}`,
+      `Đã cập nhật kho "${updated?.name || ""}" — Tổng: ${updated?.total_stock}, Khả dụng: ${updated?.available_stock}`,
       "success"
     );
     await Promise.all([loadInventoryPortal(), loadStoreProducts()]);
   } catch (err) {
-    const isInvalidStock = err.status === 409 || err.errorCode === "INVALID_STOCK_LEVEL";
-    const errMsg = `HTTP ${err.status || "ERR"} (${err.errorCode || "ERROR"}): ${err.message}`;
-
     if (errorBox) {
       errorBox.classList.remove("hidden");
       errorBox.innerHTML = `
-        <p class="font-bold text-rose-800">${
-          isInvalidStock
-            ? "Vi phạm ràng buộc tồn kho (409 INVALID_STOCK_LEVEL)"
-            : "Lỗi cập nhật tồn kho"
-        }</p>
-        <p class="mt-0.5">${escapeHtml(errMsg)}</p>
+        <p class="font-bold text-rose-800">Không thể cập nhật tồn kho</p>
+        <p class="mt-0.5">${escapeHtml(err.message)}</p>
       `;
       errorBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
-
-    showToast(errMsg, "error");
+    showToast(err.message, "error");
   }
 }
 
@@ -2307,7 +2224,6 @@ async function handleUpdateProductStock(productId, newTotalStock) {
  * ========================================================================== */
 
 function bindStoreFilterEvents() {
-  // Tìm kiếm từ khóa toàn cục
   document.getElementById("global-search-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("global-search-input");
@@ -2319,7 +2235,6 @@ function bindStoreFilterEvents() {
     }
   });
 
-  // Lọc nhanh thương hiệu trên đầu trang
   document.getElementById("quick-brand-pills")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".brand-pill");
     if (!btn) return;
@@ -2328,7 +2243,6 @@ function bindStoreFilterEvents() {
     loadStoreProducts();
   });
 
-  // Lọc thương hiệu ở sidebar (bấm lại cùng hãng sẽ bỏ lọc)
   document.getElementById("sidebar-brand-filters")?.addEventListener("click", (e) => {
     const btn = e.target.closest(".sidebar-brand");
     if (!btn) return;
@@ -2339,7 +2253,6 @@ function bindStoreFilterEvents() {
     loadStoreProducts();
   });
 
-  // Lọc khoảng giá
   document.getElementById("price-filter-list")?.addEventListener("change", (e) => {
     const radio = e.target.closest('input[name="price_range"]');
     if (!radio) return;
@@ -2355,15 +2268,11 @@ function bindStoreFilterEvents() {
     loadStoreProducts();
   });
 
-  // Xóa toàn bộ bộ lọc
   document.getElementById("btn-reset-filters")?.addEventListener("click", resetStoreFilters);
-
-  // Tải lại cửa hàng
   document.getElementById("btn-reload-store")?.addEventListener("click", loadStoreProducts);
 }
 
 function bindModalAndFallbackEvents() {
-  // Đóng modal khi bấm nền tối bên ngoài
   document.getElementById("product-detail-modal")?.addEventListener("click", (e) => {
     if (e.target.id === "product-detail-modal") closeProductDetailModal();
   });
@@ -2372,7 +2281,6 @@ function bindModalAndFallbackEvents() {
     if (e.target.id === "cart-modal") closeCartModal();
   });
 
-  // Đóng modal bằng phím Escape
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     const detailModal = document.getElementById("product-detail-modal");
@@ -2385,16 +2293,18 @@ function bindModalAndFallbackEvents() {
     }
   });
 
-  // Ảnh dự phòng SVG khi ảnh laptop lỗi tải (capture phase vì sự kiện error không nổi bọt)
+  // Dự phòng 2 tầng khi link ảnh ngoài lỗi: fallback sang SVG cục bộ -> SVG mặc định
   document.addEventListener(
     "error",
     (e) => {
       const target = e.target;
-      if (
-        target instanceof HTMLImageElement &&
-        target.dataset.fallbackImg === "1" &&
-        target.src !== FALLBACK_LAPTOP_SVG
-      ) {
+      if (!(target instanceof HTMLImageElement) || target.dataset.fallbackImg !== "1") return;
+      const localFallback = target.dataset.localFallback || "";
+      if (localFallback && target.dataset.fallbackStage !== "local") {
+        target.dataset.fallbackStage = "local";
+        target.src = localFallback;
+      } else if (target.dataset.fallbackStage !== "svg") {
+        target.dataset.fallbackStage = "svg";
         target.src = FALLBACK_LAPTOP_SVG;
       }
     },
@@ -2408,13 +2318,9 @@ document.addEventListener("DOMContentLoaded", () => {
   bindStoreFilterEvents();
   bindModalAndFallbackEvents();
 
-  // Mở giỏ hàng
   document.getElementById("btn-open-cart")?.addEventListener("click", openCartModal);
-
-  // Làm mới Đơn hàng của tôi
   document.getElementById("btn-reload-my-orders")?.addEventListener("click", loadMyOrders);
 
-  // Lắng nghe chuyển tab từ api.js -> switchView()
   window.addEventListener("soa:view-change", (e) => {
     const view = e.detail?.view || "store";
     state.currentView = view;
@@ -2427,7 +2333,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Lắng nghe đăng nhập / đăng xuất từ auth_iam.js
   window.addEventListener("soa:auth-change", () => {
     closeProductDetailModal();
     closeCartModal();
@@ -2444,6 +2349,5 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Tải danh sách sản phẩm lần đầu
   loadStoreProducts();
 });
