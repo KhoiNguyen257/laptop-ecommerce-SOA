@@ -5,7 +5,7 @@
 **Lý do chọn MongoDB:** Mỗi dòng laptop (Gaming, Văn phòng, Workstation) có tập thông số kỹ thuật (`specs`) khác nhau. Lưu dạng Document giúp mở rộng thuộc tính cấu hình trong tương lai mà không cần thay đổi cấu trúc bảng (Schema Migration).
 
 ### 1.1. Collection: `laptops`
-Lưu trữ thông tin danh mục sản phẩm và trạng thái tồn kho 2 lớp (`total_stock` và `reserved_stock`) để phục vụ quy trình giữ chỗ 2 bước.
+Lưu trữ thông tin danh mục sản phẩm, ảnh đại diện (`image_url`) và trạng thái tồn kho 2 lớp (`total_stock` và `reserved_stock`) để phục vụ quy trình giữ chỗ 2 bước. Khi khởi động dịch vụ (`lifespan`), nếu collection đang trống và `AUTO_SEED_LAPTOPS=true`, hệ thống tự động nạp sẵn 8 mẫu laptop phổ biến phủ 7 thương hiệu.
 
 * **Công thức tồn kho khả dụng:** `available_stock = total_stock - reserved_stock`
 * **Chỉ mục (Indexes):**
@@ -19,6 +19,7 @@ Lưu trữ thông tin danh mục sản phẩm và trạng thái tồn kho 2 lớ
   "name": "Laptop ASUS TUF Gaming F15 FX507",
   "brand": "ASUS",
   "price": 24990000,
+  "image_url": "[https://placehold.co/600x400/f8fafc/0f172a?text=ASUS+TUF+Gaming+F15](https://placehold.co/600x400/f8fafc/0f172a?text=ASUS+TUF+Gaming+F15)",
   "specs": {
     "cpu": "Intel Core i7-13620H",
     "ram": "16GB DDR5 4800MHz",
@@ -36,9 +37,12 @@ Lưu trữ thông tin danh mục sản phẩm và trạng thái tồn kho 2 lớ
 ```
 
 ### 1.2. Collection: `stock_reservations`
-Lưu vết các phiên tạm giữ và biến động tồn kho theo từng `order_id` để đảm bảo tính **lũy đẳng (idempotent)** — tránh trừ kho 2 lần, nhả kho 2 lần hoặc hoàn kho 2 lần nếu nhận trùng yêu cầu từ các service khác.
+Lưu vết các phiên tạm giữ và biến động tồn kho theo từng `order_id` để đảm bảo tính **lũy đẳng (idempotent)** và **khả năng phục hồi sau sự cố (crash recovery)** — tránh trừ kho 2 lần, nhả kho 2 lần hoặc hoàn kho 2 lần khi nhận yêu cầu lặp hoặc yêu cầu đồng thời từ các service khác.
 
 * **Chỉ mục (Indexes):** `order_id` (Unique Index)
+* **Chống Livelock khi giữ chỗ nhiều món (Batch Reserve):** Trước khi cập nhật nguyên tử từng sản phẩm, mảng `items` được gộp số lượng theo `product_id` và sắp xếp tăng dần theo `product_id`. Nếu bất kỳ món nào không đủ tồn kho khả dụng, toàn bộ các món đã giữ chỗ trước đó trong cùng phiên sẽ được hoàn tác (`reserved_stock -= qty`) và trả `409 INSUFFICIENT_STOCK`.
+* **Chống xử lý trùng & phục hồi tiến trình treo:** Khi thực hiện `commit`, `release` hoặc `restock`, service dùng `find_one_and_update` chiếm quyền nguyên tử sang trạng thái trung gian (`COMMITTING`, `RELEASING`, `RESTOCKING`). Yêu cầu đồng thời đến trong lúc đang xử lý sẽ nhận `409 RESERVATION_IN_PROGRESS`; nếu tiến trình trước bị treo quá `30` giây (`IN_PROGRESS_STALE_SECONDS = 30`, căn cứ theo `updated_at`), yêu cầu mới được phép tiếp quản lại.
+* **Trường `applied_actions`:** Lưu đối tượng ánh xạ `<TARGET_STATUS>: [product_id, ...]` (ví dụ `applied_actions.COMMITTED`), cập nhật bằng `$addToSet` sau mỗi sản phẩm thành công. Khi một yêu cầu tiếp quản lại phiên bị treo dở dang, service chỉ áp dụng biến động tồn kho cho các `product_id` chưa có trong `applied_actions.<TARGET_STATUS>`, đảm bảo không bao giờ trừ hoặc cộng kho hai lần.
 
 ```json
 {
@@ -48,18 +52,38 @@ Lưu vết các phiên tạm giữ và biến động tồn kho theo từng `ord
     {
       "product_id": "6742a1b2c3d4e5f678901234",
       "sku": "ASUS-TUF-F15-2026",
+      "name": "Laptop ASUS TUF Gaming F15 FX507",
+      "specs": {
+        "cpu": "Intel Core i7-13620H",
+        "ram": "16GB DDR5 4800MHz",
+        "storage": "512GB NVMe PCIe Gen4 SSD",
+        "gpu": "NVIDIA GeForce RTX 4060 8GB",
+        "display": "15.6 inch FHD 144Hz IPS",
+        "weight_gram": 2200
+      },
+      "unit_price": 24990000,
       "quantity": 1
     }
   ],
-  "status": "RESERVED",
+  "status": "COMMITTED",
+  "applied_actions": {
+    "COMMITTED": [
+      "6742a1b2c3d4e5f678901234"
+    ]
+  },
   "created_at": "2026-11-24T04:10:00Z",
+  "updated_at": "2026-11-24T04:12:05Z",
   "expires_at": "2026-11-24T04:25:00Z"
 }
 ```
-* **Các giá trị hợp lệ của `status`:**
+
+* **Các giá trị hợp lệ của `status` (4 trạng thái chốt + 3 trạng thái trung gian):**
   * `RESERVED`: Đã tạm giữ tồn kho ở Bước 1 (`reserved_stock += qty`).
+  * `COMMITTING`: Trạng thái trung gian đang thực hiện chốt trừ kho vĩnh viễn (`RESERVED -> COMMITTING -> COMMITTED`).
   * `COMMITTED`: Đã trừ kho vĩnh viễn sau khi thanh toán thành công (`total_stock -= qty`, `reserved_stock -= qty`).
+  * `RELEASING`: Trạng thái trung gian đang nhả tồn kho tạm giữ (`RESERVED -> RELEASING -> RELEASED`).
   * `RELEASED`: Đã nhả tồn kho tạm giữ khi hủy đơn `PENDING_PAYMENT`, thanh toán thất bại hoặc bù trừ lỗi lưu DB (`reserved_stock -= qty`).
+  * `RESTOCKING`: Trạng thái trung gian đang cộng trả tồn kho thực tế (`COMMITTED -> RESTOCKING -> RESTOCKED`).
   * `RESTOCKED`: Đã cộng trả lại tồn kho thực tế khi đơn hàng giao thất bại / hoàn hàng từ GHN (`total_stock += qty`).
 
 ---
@@ -187,6 +211,7 @@ INSERT INTO roles (id, name, permission_product, description) VALUES
     SELECT setval(pg_get_serial_sequence('roles', 'id'), (SELECT MAX(id) FROM roles));
 ```
 
+---
 
 ## 4. Payment Database (PostgreSQL - `payment_db`)
 

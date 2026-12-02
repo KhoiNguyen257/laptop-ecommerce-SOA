@@ -107,6 +107,13 @@ async def forward_request(request: Request, client: httpx.AsyncClient) -> Respon
                 status_code=status.HTTP_401_UNAUTHORIZED,
             )
 
+        if user_perm < 1:
+            return gateway_error(
+                message="Giá trị tích phân quyền trong token phải lớn hơn hoặc bằng 1",
+                error_code="INVALID_TOKEN_PAYLOAD",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+
         if policy.required_prime and (user_perm % policy.required_prime != 0):
             return gateway_error(
                 message="Bạn không có quyền thực hiện thao tác này",
