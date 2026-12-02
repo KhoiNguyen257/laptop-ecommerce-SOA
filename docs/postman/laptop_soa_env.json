@@ -1,0 +1,193 @@
+{
+  "id": "b8e4d9f3-82c5-4a71-9b23-20261202env1",
+  "name": "Laptop SOA Local Docker (:8000)",
+  "values": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "admin_email",
+      "value": "admin@laptopsoa.vn",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "admin_password",
+      "value": "Admin@123",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "catalog_email",
+      "value": "catalog_postman@laptopsoa.vn",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "catalog_password",
+      "value": "Catalog@123",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "catalog_user_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "catalog_token",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "staff_email",
+      "value": "staff_postman@laptopsoa.vn",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "staff_password",
+      "value": "Staff@123",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "staff_user_id",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "staff_token",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "customer_email",
+      "value": "customer_postman@laptopsoa.vn",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "customer_password",
+      "value": "Customer@123",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "customer_token",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
+      "key": "product_id_1",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "product_id_2",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "p1_avail_before",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "p2_total_before_return",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "order_id_cancel",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "order_id_success",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "order_id_return",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "vnp_txn_ref_success",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "vnpay_ipn_query_success",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "vnpay_ipn_query_success_invalid",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "vnp_txn_ref_return",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "vnpay_ipn_query_return",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "vnpay_ipn_query_return_invalid",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "tracking_code_success",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "tracking_code_return",
+      "value": "",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "ghn_webhook_token",
+      "value": "dev-ghn-webhook-secret",
+      "type": "secret",
+      "enabled": true
+    }
+  ],
+  "_postman_variable_scope": "environment"
+}

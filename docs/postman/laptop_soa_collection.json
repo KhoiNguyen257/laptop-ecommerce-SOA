@@ -1,0 +1,2179 @@
+{
+  "info": {
+    "_postman_id": "a7f3c8e2-91d4-4b60-8a12-20261202soa1",
+    "name": "Laptop E-Commerce SOA (4 E2E Flows)",
+    "description": "Bo kiem thu API E2E khep kin cho He thong Ban Laptop Truc tuyen kien truc SOA (14 containers, phan quyen So nguyen to O(1), quy trinh ton kho 2 buoc - 2 chieu).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Kich ban 1 - Phan quyen So nguyen to O(1) & Bao mat Gateway",
+      "description": "Kiem thu Public catalog, chan /internal/*, IAM_Admin (Prime 31) bi chan Cua hang (Prime 2), tao nhan su va GRANT/REVOKE quyen dong.",
+      "item": [
+        {
+          "name": "1.1. [Public] Xem danh sach 8 laptop (khach vang lai)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "const items = (res.data && res.data.items) ? res.data.items : [];",
+                  "pm.test('Co it nhat 2 mau laptop seed kem image_url', function () {",
+                  "    pm.expect(items.length).to.be.at.least(2);",
+                  "    pm.expect(items[0].image_url).to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (items.length >= 2) {",
+                  "    pm.environment.set('product_id_1', items[0].id);",
+                  "    pm.environment.set('product_id_2', items[1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2. [Security] Chan tuyet doi /internal/v1/* qua API Gateway (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/internal/v1/inventory/reserve",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "internal",
+                "v1",
+                "inventory",
+                "reserve"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"00000000-0000-0000-0000-000000000000\",\n  \"items\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Gateway chan route internal voi ma 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3. [IAM_Admin] Dang nhap tai khoan IAM_Admin (perm = 31)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Dang nhap IAM_Admin thanh cong (200)', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "pm.environment.set('admin_token', res.data.access_token);",
+                  "pm.test('perm_product cua IAM_Admin bang 31', function () {",
+                  "    pm.expect(String(res.data.user.perm_product)).to.eql('31');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4. [IAM_Admin] Bi chan xem san pham vi thieu Prime 2 (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('IAM_Admin bi chan 403 khi xem danh sach laptop', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.5. [IAM_Admin] Xem bang 11 ma quyen 1000+ & so nguyen to",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/permissions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "permissions"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "const list = Array.isArray(res.data) ? res.data : (res.data.items || []);",
+                  "pm.test('Du 11 ma quyen 1000+', function () { pm.expect(list.length).to.eql(11); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.6. [IAM_Admin] Tao nhan vien Catalog_Manager (role_id = 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "users"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{catalog_email}}\",\n  \"password\": \"{{catalog_password}}\",\n  \"role_id\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao moi (201/200) hoac da ton tai (409)', function () {",
+                  "    pm.expect([200, 201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.id) { pm.environment.set('catalog_user_id', res.data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.7. [IAM_Admin] Tao nhan vien Order_Staff (role_id = 3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "users"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\",\n  \"role_id\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao moi (201/200) hoac da ton tai (409)', function () {",
+                  "    pm.expect([200, 201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.id) { pm.environment.set('staff_user_id', res.data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.8. [IAM_Admin] Xem danh sach tai khoan he thong (Prime 31)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "users"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "const users = Array.isArray(res.data) ? res.data : (res.data.items || res.data.users || []);",
+                  "const cat = users.find(u => u.email === pm.environment.get('catalog_email'));",
+                  "const stf = users.find(u => u.email === pm.environment.get('staff_email'));",
+                  "if (cat) pm.environment.set('catalog_user_id', cat.id);",
+                  "if (stf) pm.environment.set('staff_user_id', stf.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.9. [IAM_Admin] Cap quyen dong GRANT ma 2001 (Prime 7: 30 * 7 = 210)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/users/{{catalog_user_id}}/permissions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "users",
+                "{{catalog_user_id}}",
+                "permissions"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"GRANT\",\n  \"permission_code\": 2001\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('GRANT thanh cong (200)', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "pm.test('Tich quyen moi chia het cho 7', function () {",
+                  "    pm.expect(BigInt(res.data.new_perm_product) % 7n === 0n).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.10. [IAM_Admin] Thu hoi quyen dong REVOKE ma 2001 (210 / 7 = 30)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/users/{{catalog_user_id}}/permissions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "users",
+                "{{catalog_user_id}}",
+                "permissions"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"REVOKE\",\n  \"permission_code\": 2001\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('REVOKE thanh cong (200)', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "pm.test('Tich quyen tro ve 30 (khong chia het cho 7)', function () {",
+                  "    pm.expect(BigInt(res.data.new_perm_product) % 7n !== 0n).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Kich ban 2 - Quan ly Kho, Dat 2 Laptop Freeship 0d & Huy don Hoan kho",
+      "description": "Catalog_Manager cap nhat total_stock; Customer dat don 2 laptop Freeship 0d (giu kho) va huy don PENDING_PAYMENT (nha kho).",
+      "item": [
+        {
+          "name": "2.1. [Catalog_Manager] Dang nhap NV Quan ly Kho (perm = 30)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{catalog_email}}\",\n  \"password\": \"{{catalog_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('catalog_token', pm.response.json().data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2. [Catalog_Manager] Cap nhat ton kho total_stock san pham 1 (Prime 5)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products/{{product_id_1}}/stock",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{product_id_1}}",
+                "stock"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{catalog_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"total_stock\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cap nhat ton kho thanh cong (200)', function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json().data;",
+                  "pm.environment.set('p1_avail_before', String(data.available_stock));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3. [Customer] Dang ky tai khoan Khach hang",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Dang ky moi (201/200) hoac da ton tai (409)', function () {",
+                  "    pm.expect([200, 201, 409]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4. [Customer] Dang nhap Khach hang (perm = 60214)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "pm.environment.set('customer_token', res.data.access_token);",
+                  "pm.test('perm_product cua Customer bang 60214', function () {",
+                  "    pm.expect(String(res.data.user.perm_product)).to.eql('60214');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5. [Customer] Dat Don 1 gom 2 mau laptop (Freeship 0d, Buoc 1 giu kho)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id_1}}\",\n      \"quantity\": 1\n    },\n    {\n      \"product_id\": \"{{product_id_2}}\",\n      \"quantity\": 1\n    }\n  ],\n  \"shipping_address\": {\n    \"receiver_name\": \"Nguyen Phan Anh Tuan\",\n    \"receiver_phone\": \"0909123456\",\n    \"address\": \"19 Nguyen Huu Tho, Quan 7, TP.HCM\",\n    \"to_district_id\": 1449,\n    \"to_ward_code\": \"20701\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao don thanh cong (201 Created)', function () { pm.response.to.have.status(201); });",
+                  "const data = pm.response.json().data;",
+                  "pm.environment.set('order_id_cancel', data.order_id);",
+                  "pm.test('Trang thai PENDING_PAYMENT & Freeship 0d', function () {",
+                  "    pm.expect(data.status).to.eql('PENDING_PAYMENT');",
+                  "    pm.expect(Number(data.shipping_fee)).to.eql(0);",
+                  "    pm.expect(Number(data.total_amount)).to.eql(Number(data.subtotal_amount));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6. [Public] Xac minh available_stock san pham 1 da giam -1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products/{{product_id_1}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{product_id_1}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json().data;",
+                  "const before = Number(pm.environment.get('p1_avail_before'));",
+                  "pm.test('Ton kho kha dung giam dung 1 may', function () {",
+                  "    pm.expect(Number(data.available_stock)).to.eql(before - 1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.7. [Customer] Xem lich su don hang ca nhan (Prime 11)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/my-orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "my-orders"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.8. [Customer] Huy Don 1 PENDING_PAYMENT (Chieu ve nha kho RELEASED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id_cancel}}/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id_cancel}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cancel_reason\": \"Khach hang doi cau hinh laptop\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Huy don thanh cong (200)', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Trang thai don chuyen CANCELLED', function () {",
+                  "    pm.expect(pm.response.json().data.status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.9. [Public] Xac minh available_stock san pham 1 da hoan nguyen",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products/{{product_id_1}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{product_id_1}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json().data;",
+                  "const before = Number(pm.environment.get('p1_avail_before'));",
+                  "pm.test('Ton kho kha dung phuc hoi ve ban dau', function () {",
+                  "    pm.expect(Number(data.available_stock)).to.eql(before);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Kich ban 3 - Mua hoan chinh (VNPay IPN -> Dong goi -> GHN -> Delivered)",
+      "description": "Dat don -> Tao thanh toan VNPay -> IPN sai chu ky (97) -> IPN dung (00, PAID & COMMITTED) -> IPN lap (02) -> Chan huy 409 -> Pack -> GHN -> Delivered x2.",
+      "item": [
+        {
+          "name": "3.1. [Customer] Dat Don 2 (Buoc 1 giu kho)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id_1}}\",\n      \"quantity\": 1\n    }\n  ],\n  \"shipping_address\": {\n    \"receiver_name\": \"Nguyen Phan Anh Tuan\",\n    \"receiver_phone\": \"0909123456\",\n    \"address\": \"19 Nguyen Huu Tho, Quan 7, TP.HCM\",\n    \"to_district_id\": 1449,\n    \"to_ward_code\": \"20701\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao Don 2 thanh cong (201)', function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set('order_id_success', pm.response.json().data.order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2. [Customer] Khoi tao lien ket thanh toan VNPay (Prime 17)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/create",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "create"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id_success}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Khoi tao giao dich thanh toan thanh cong (200/201)', function () {",
+                  "    pm.expect([200, 201]).to.include(pm.response.code);",
+                  "});",
+                  "const res = pm.response.json();",
+                  "const data = res.data || {};",
+                  "const rawIpnUrl = data.payment_url || '';",
+                  "pm.test('Co truong payment_url hop le (PAYMENT_MODE=mock)', function () {",
+                  "    pm.expect(rawIpnUrl).to.be.a('string').and.include('vnp_SecureHash=');",
+                  "});",
+                  "const qIndex = rawIpnUrl.indexOf('?');",
+                  "if (qIndex !== -1) {",
+                  "    const query = rawIpnUrl.substring(qIndex + 1);",
+                  "    pm.environment.set('vnpay_ipn_query_success', query);",
+                  "    const invalidQuery = query.replace(/vnp_SecureHash=[^&]+/, 'vnp_SecureHash=INVALID_SIGNATURE_0000');",
+                  "    pm.environment.set('vnpay_ipn_query_success_invalid', invalidQuery);",
+                  "}",
+                  "if (data.vnp_txn_ref) {",
+                  "    pm.environment.set('vnp_txn_ref_success', data.vnp_txn_ref);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3. [VNPay IPN] Gia mao chu ky sai -> Tu choi RspCode 97",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/vnpay-ipn?{{vnpay_ipn_query_success_invalid}}",
+              "query": [
+                {
+                  "key": "{{vnpay_ipn_query_success_invalid}}",
+                  "value": null
+                }
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "vnpay-ipn"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 va RspCode 97 (Invalid Checksum)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().RspCode).to.eql('97');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4. [VNPay IPN] Chu ky hop le -> Chot PAID & COMMITTED (RspCode 00)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/vnpay-ipn?{{vnpay_ipn_query_success}}",
+              "query": [
+                {
+                  "key": "{{vnpay_ipn_query_success}}",
+                  "value": null
+                }
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "vnpay-ipn"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 va RspCode 00 (Confirm Success)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().RspCode).to.eql('00');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.5. [VNPay IPN] Goi lap lan 2 -> Idempotency (RspCode 02)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/vnpay-ipn?{{vnpay_ipn_query_success}}",
+              "query": [
+                {
+                  "key": "{{vnpay_ipn_query_success}}",
+                  "value": null
+                }
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "vnpay-ipn"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 va RspCode 02 (Order already confirmed)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().RspCode).to.eql('02');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.6. [Customer] Thu huy Don 2 da PAID -> Bi chan 409 ORDER_CANNOT_BE_CANCELLED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id_success}}/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id_success}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cancel_reason\": \"Thu huy don da thanh toan\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chan huy don da PAID voi 409', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().error_code).to.eql('ORDER_CANNOT_BE_CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.7. [Order_Staff] Dang nhap NV Dieu phoi (perm = 329498)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('staff_token', pm.response.json().data.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.8. [Order_Staff] Loc danh sach don PAID (Prime 13)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders?status=PAID",
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PAID"
+                }
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.9. [Order_Staff] Xac nhan dong goi Don 2 -> PACKING (Prime 13)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id_success}}/pack",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id_success}}",
+                "pack"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Dong goi thanh cong -> PACKING', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.status).to.eql('PACKING');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.10. [Order_Staff] Doi soat lich su giao dich VNPay (Prime 19)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/transactions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "transactions"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.11. [Order_Staff] Tao van don GHN -> SHIPPING (Prime 29)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/shipments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "shipments"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id_success}}\",\n  \"weight_gram\": 2200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao van don GHN thanh cong (201/200)', function () {",
+                  "    pm.expect([200, 201]).to.include(pm.response.code);",
+                  "});",
+                  "const data = pm.response.json().data;",
+                  "pm.environment.set('tracking_code_success', data.tracking_code);",
+                  "pm.test('Co ma van don va cuoc doi soat GHN', function () {",
+                  "    pm.expect(data.tracking_code).to.be.a('string').and.not.empty;",
+                  "    pm.expect(Number(data.shipping_fee)).to.be.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.12. [Customer] Tra cuu hanh trinh van don (Prime 23)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/shipments/{{order_id_success}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "shipments",
+                "{{order_id_success}}"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.13. [GHN Webhook] Cap nhat giao thanh cong delivered (Lan 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-GHN-Token",
+                "value": "{{ghn_webhook_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/ghn-webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "ghn-webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"OrderCode\": \"{{tracking_code_success}}\",\n  \"Status\": \"delivered\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook delivered lan 1 thanh cong (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.14. [GHN Webhook] Gui lap delivered lan 2 (Idempotency)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-GHN-Token",
+                "value": "{{ghn_webhook_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/ghn-webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "ghn-webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"OrderCode\": \"{{tracking_code_success}}\",\n  \"Status\": \"delivered\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook delivered lan 2 idempotent (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. Kich ban 4 - Hoan hang 2 chieu (RETURNED -> CANCELLED & RESTOCKED)",
+      "description": "Dat Don 3 (2 may) -> PAID (tru kho) -> PACKING -> GHN -> Webhook returned lan 1 (cong tra +2 may) -> Webhook returned lan 2 (khong cong trung).",
+      "item": [
+        {
+          "name": "4.1. [Customer] Dat Don 3 gom 2 chiec san pham 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id_2}}\",\n      \"quantity\": 2\n    }\n  ],\n  \"shipping_address\": {\n    \"receiver_name\": \"Nguyen Phan Anh Tuan\",\n    \"receiver_phone\": \"0909123456\",\n    \"address\": \"19 Nguyen Huu Tho, Quan 7, TP.HCM\",\n    \"to_district_id\": 1449,\n    \"to_ward_code\": \"20701\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao Don 3 thanh cong (201)', function () { pm.response.to.have.status(201); });",
+                  "pm.environment.set('order_id_return', pm.response.json().data.order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2. [Customer] Khoi tao thanh toan VNPay cho Don 3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/create",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "create"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id_return}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Khoi tao giao dich thanh toan thanh cong (200/201)', function () {",
+                  "    pm.expect([200, 201]).to.include(pm.response.code);",
+                  "});",
+                  "const res = pm.response.json();",
+                  "const data = res.data || {};",
+                  "const rawIpnUrl = data.payment_url || '';",
+                  "pm.test('Co truong payment_url hop le (PAYMENT_MODE=mock)', function () {",
+                  "    pm.expect(rawIpnUrl).to.be.a('string').and.include('vnp_SecureHash=');",
+                  "});",
+                  "const qIndex = rawIpnUrl.indexOf('?');",
+                  "if (qIndex !== -1) {",
+                  "    const query = rawIpnUrl.substring(qIndex + 1);",
+                  "    pm.environment.set('vnpay_ipn_query_return', query);",
+                  "    const invalidQuery = query.replace(/vnp_SecureHash=[^&]+/, 'vnp_SecureHash=INVALID_SIGNATURE_0000');",
+                  "    pm.environment.set('vnpay_ipn_query_return_invalid', invalidQuery);",
+                  "}",
+                  "if (data.vnp_txn_ref) {",
+                  "    pm.environment.set('vnp_txn_ref_return', data.vnp_txn_ref);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3. [VNPay IPN] Xac nhan thanh toan Don 3 -> PAID & COMMITTED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/payments/vnpay-ipn?{{vnpay_ipn_query_return}}",
+              "query": [
+                {
+                  "key": "{{vnpay_ipn_query_return}}",
+                  "value": null
+                }
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "payments",
+                "vnpay-ipn"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RspCode 00 thanh cong', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().RspCode).to.eql('00');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.4. [Order_Staff] Dong goi Don 3 -> PACKING",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id_return}}/pack",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id_return}}",
+                "pack"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PACKING thanh cong (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.5. [Order_Staff] Tao van don GHN cho Don 3 -> SHIPPING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/shipments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "shipments"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id_return}}\",\n  \"weight_gram\": 4400\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tao van don thanh cong (201/200)', function () {",
+                  "    pm.expect([200, 201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.environment.set('tracking_code_return', pm.response.json().data.tracking_code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.6. [Public] Ghi nhan total_stock san pham 2 truoc khi hoan hang",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products/{{product_id_2}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{product_id_2}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('p2_total_before_return', String(pm.response.json().data.total_stock));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.7. [GHN Webhook] Bao hoan hang returned lan 1 -> CANCELLED & RESTOCKED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-GHN-Token",
+                "value": "{{ghn_webhook_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/ghn-webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "ghn-webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"OrderCode\": \"{{tracking_code_return}}\",\n  \"Status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook returned lan 1 thanh cong (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.8. [Public] Xac minh total_stock san pham 2 cong tra dung +2 may",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products/{{product_id_2}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{product_id_2}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json().data;",
+                  "const before = Number(pm.environment.get('p2_total_before_return'));",
+                  "pm.test('Ton kho thuc te da cong tra dung +2 may', function () {",
+                  "    pm.expect(Number(data.total_stock)).to.eql(before + 2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.9. [GHN Webhook] Gui lap returned lan 2 (Idempotency chong cong trung)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-GHN-Token",
+                "value": "{{ghn_webhook_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/deliveries/ghn-webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "deliveries",
+                "ghn-webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"OrderCode\": \"{{tracking_code_return}}\",\n  \"Status\": \"returned\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Webhook returned lan 2 idempotent (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.10. [Public] Xac minh total_stock khong bi cong trung sau lan 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/products/{{product_id_2}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{product_id_2}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const data = pm.response.json().data;",
+                  "const before = Number(pm.environment.get('p2_total_before_return'));",
+                  "pm.test('Ton kho giu nguyen (khong cong trung)', function () {",
+                  "    pm.expect(Number(data.total_stock)).to.eql(before + 2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
