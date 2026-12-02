@@ -1,0 +1,163 @@
+@startuml
+title Sơ đồ ERD Phân vùng 5 Cơ sở Dữ liệu Độc lập (Polyglot Persistence — SOA)
+top to bottom direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam roundcorner 10
+skinparam nodesep 35
+skinparam ranksep 45
+
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #CBD5E1
+  HeaderBackgroundColor #1E3A8A
+  FontColor #0F172A
+  FontSize 11
+}
+
+' ==================== 1. AUTH_DB (POSTGRESQL) ====================
+package "1. auth_db (PostgreSQL 16 — Port 5431 | Owner: auth-service :8001)" #EFF6FF {
+  entity "roles" as roles {
+    * **id** : SERIAL <<PK>>
+    --
+    * **name** : VARCHAR(50) <<UQ>>
+    * **permission_product** : NUMERIC <<CHECK >= 1>>
+      description : TEXT <<NULL>>
+  }
+
+  entity "users" as users {
+    * **id** : UUID <<PK>>
+    --
+    * **email** : VARCHAR(255) <<UQ, IDX>>
+    * password_hash : TEXT
+    * **role_id** : INT <<FK -> roles.id, IDX>>
+    * **custom_permission_product** : NUMERIC <<CHECK >= 1>>
+    * is_active : BOOLEAN
+    * created_at / updated_at : TIMESTAMPTZ
+  }
+
+  entity "permissions (Seed 11 quyền 1000+)" as permissions {
+    * **id** : SERIAL <<PK>>
+    --
+    * **code** : INT <<UQ, CHECK >= 1000>>
+    * **prime_value** : INT <<UQ, CHECK >= 2>>
+    * service_domain : VARCHAR(50)
+    * description : TEXT
+  }
+
+  roles ||--o{ users : "1 : N (role_id)"
+  permissions ..> users : "Ánh xạ tích nguyên tố\n(GRANT × p / REVOKE ÷ p)"
+}
+
+' ==================== 2. PRODUCT_DB (MONGODB) ====================
+package "2. product_db (MongoDB 7 — Port 27017 | Owner: product-service :8002)" #ECFDF5 {
+  entity "laptops <<Collection>>" as laptops #FFFFFF {
+    * **_id** : ObjectId <<PK>>
+    --
+    * **sku** : String <<UQ IDX>>
+    * name : String
+    * **brand / price** : String / Double <<Compound IDX>>
+      image_url : String <<NULL>>
+    * specs : Object {cpu, ram, storage, gpu, display, weight_gram}
+    * total_stock : Int <<>= 0>>
+    * reserved_stock : Int <<>= 0>>
+    * is_active : Boolean
+    * created_at / updated_at : ISODate
+  }
+
+  entity "stock_reservations <<Collection>>" as reservations #FFFFFF {
+    * **_id** : ObjectId <<PK>>
+    --
+    * **order_id** : String(UUID) <<UQ IDX, Logical Ref>>
+    * items[] : Array<{product_id, sku, name, specs, unit_price, quantity}>
+    * status : String <<RESERVED | COMMITTING | COMMITTED | RELEASING | RELEASED | RESTOCKING | RESTOCKED>>
+    * applied_actions : Object <<Idempotent per product_id>>
+    * created_at / updated_at / expires_at : ISODate
+  }
+
+  reservations ..> laptops : "items[].product_id -> _id"
+}
+
+' ==================== 3. ORDER_DB (POSTGRESQL) ====================
+package "3. order_db (PostgreSQL 16 — Port 5435 | Owner: order-service :8003)" #EFF6FF {
+  entity "orders" as orders {
+    * **id** : UUID <<PK>>
+    --
+    * **user_id** : UUID <<IDX, Logical Ref — No FK>>
+    * **status** : order_status_enum <<IDX>>
+    * subtotal_amount : NUMERIC(15,2)
+    * shipping_fee : NUMERIC(15,2) <<DEFAULT 0 (Freeship)>>
+    * total_amount : NUMERIC(15,2)
+    * receiver_name / receiver_phone : VARCHAR(150/20)
+    * shipping_address : TEXT
+    * to_district_id / to_ward_code : INT / VARCHAR(20)
+      **tracking_code** : VARCHAR(50) <<NULL, IDX>>
+      cancel_reason : TEXT <<NULL>>
+    * created_at / updated_at : TIMESTAMPTZ
+  }
+
+  entity "order_items" as order_items {
+    * **id** : UUID <<PK>>
+    --
+    * **order_id** : UUID <<FK -> orders.id (CASCADE), IDX>>
+    * **product_id** : VARCHAR(50) <<Logical Ref — No FK>>
+    * sku_snapshot : VARCHAR(100)
+    * product_name_snapshot : VARCHAR(255)
+    * specs_snapshot : JSONB
+    * unit_price_snapshot : NUMERIC(15,2)
+    * quantity : INT <<CHECK > 0>>
+  }
+
+  orders ||--|{ order_items : "1 : N (ON DELETE CASCADE)"
+}
+
+' ==================== 4. PAYMENT_DB (POSTGRESQL) ====================
+package "4. payment_db (PostgreSQL 16 — Port 5433 | Owner: payment-service :8004)" #EFF6FF {
+  entity "transactions" as transactions {
+    * **id** : UUID <<PK>>
+    --
+    * **order_id** : UUID <<IDX, Logical Ref — No FK>>
+    * **user_id** : UUID <<IDX, Logical Ref — No FK>>
+    * amount : NUMERIC(15,2) <<CHECK > 0>>
+    * provider : VARCHAR(30) <<DEFAULT 'VNPAY'>>
+    * **vnp_txn_ref** : VARCHAR(100) <<UQ>>
+      vnp_transaction_no : VARCHAR(100) <<NULL>>
+    * status : payment_status_enum <<INITIATED | SUCCESS | FAILED>>
+      raw_callback_payload : JSONB <<NULL>>
+    * created_at / updated_at : TIMESTAMPTZ
+    ..
+    <<Partial Unique Index>> uq_transactions_order_success (order_id WHERE status='SUCCESS')
+  }
+}
+
+' ==================== 5. DELIVERY_DB (POSTGRESQL) ====================
+package "5. delivery_db (PostgreSQL 16 — Port 5434 | Owner: delivery-service :8005)" #EFF6FF {
+  entity "shipments" as shipments {
+    * **id** : UUID <<PK>>
+    --
+    * **order_id** : UUID <<UQ, Logical Ref — No FK>>
+    * provider : VARCHAR(30) <<DEFAULT 'GHN'>>
+    * **tracking_code** : VARCHAR(50) <<UQ>>
+    * shipping_fee : NUMERIC(15,2) <<Phí đối soát vận hành GHN>>
+    * weight_gram : INT <<CHECK > 0>>
+    * receiver_info : JSONB
+    * status : shipment_status_enum <<READY_TO_PICK | DELIVERING | DELIVERED | RETURNED>>
+      raw_webhook_logs : JSONB <<NULL>>
+    * created_at / updated_at : TIMESTAMPTZ
+  }
+}
+
+' ==================== THAM CHIẾU LOGIC LIÊN DỊCH VỤ (KHÔNG KHÓA NGOẠI CHÉO) ====================
+orders ..> users : "user_id (Logical Ref)"
+order_items ..> laptops : "product_id (Logical Ref)"
+reservations ..> orders : "order_id (Logical Ref)"
+transactions ..> orders : "order_id (Logical Ref)"
+transactions ..> users : "user_id (Logical Ref)"
+shipments ..> orders : "order_id (1:1 Logical Ref)"
+
+legend right
+  |= Ký hiệu |= Ý nghĩa trong Kiến trúc Microservices |
+  | —— | Khóa ngoại vật lý (Physical FK) nội bộ trong cùng 1 CSDL |
+  | - - > | Tham chiếu Logic liên dịch vụ (Logical Reference — Không đặt FK chéo DB) |
+endlegend
+@enduml

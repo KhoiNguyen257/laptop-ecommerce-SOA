@@ -9,7 +9,7 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
         "name": "Laptop Lenovo ThinkPad X1 Carbon Gen 12",
         "brand": "Lenovo",
         "price": 42990000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=ThinkPad+X1+Carbon+Gen+12",
+        "image_url": "/assets/images/thinkpad-x1-carbon.jpg",
         "specs": {
             "cpu": "Intel Core Ultra 7 155U",
             "ram": "16GB LPDDR5x 6400MHz",
@@ -25,7 +25,7 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
         "name": "Laptop Lenovo Legion 5 Pro 16IRX9",
         "brand": "Lenovo",
         "price": 36490000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=Lenovo+Legion+5+Pro",
+        "image_url": "/assets/images/lenovo-legion-5-pro.jpg",
         "specs": {
             "cpu": "Intel Core i7-14700HX",
             "ram": "16GB DDR5 5600MHz",
@@ -41,7 +41,7 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
         "name": "Laptop ASUS TUF Gaming F15 FX507",
         "brand": "ASUS",
         "price": 24990000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=ASUS+TUF+Gaming+F15",
+        "image_url": "/assets/images/asus-tuf-f15.jpg",
         "specs": {
             "cpu": "Intel Core i7-13620H",
             "ram": "16GB DDR5 4800MHz",
@@ -54,10 +54,10 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
     },
     {
         "sku": "DELL-XPS-13-9340",
-        "name": "Laptop Dell XPS 13 9340 OLED",
+        "name": "Laptop Dell XPS 13 9340 OLED (Bản Demo Tồn Ít)",
         "brand": "Dell",
         "price": 39990000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=Dell+XPS+13+9340",
+        "image_url": "/assets/images/dell-xps-13.jpg",
         "specs": {
             "cpu": "Intel Core Ultra 7 155H",
             "ram": "16GB LPDDR5x 7467MHz",
@@ -66,14 +66,14 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
             "display": "13.4 inch 3K OLED Cảm ứng",
             "weight_gram": 1190,
         },
-        "total_stock": 7,
+        "total_stock": 2,
     },
     {
         "sku": "APPLE-MBA-M3-13",
         "name": "MacBook Air 13 inch M3 (16GB / 512GB)",
         "brand": "Apple",
         "price": 31990000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=MacBook+Air+13+M3",
+        "image_url": "/assets/images/macbook-air-m3.jpg",
         "specs": {
             "cpu": "Apple M3 8-Core",
             "ram": "16GB Unified Memory",
@@ -89,7 +89,7 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
         "name": "Laptop HP Victus 16 Gaming",
         "brand": "HP",
         "price": 21490000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=HP+Victus+16+Gaming",
+        "image_url": "/assets/images/hp-victus-16.jpg",
         "specs": {
             "cpu": "AMD Ryzen 5 8645HS",
             "ram": "16GB DDR5 5600MHz",
@@ -105,7 +105,7 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
         "name": "Laptop MSI Prestige 14 AI Evo",
         "brand": "MSI",
         "price": 27990000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=MSI+Prestige+14+AI",
+        "image_url": "/assets/images/msi-prestige-14.jpg",
         "specs": {
             "cpu": "Intel Core Ultra 7 155H",
             "ram": "16GB DDR5 5600MHz",
@@ -121,7 +121,7 @@ INITIAL_LAPTOPS: list[dict[str, Any]] = [
         "name": "Laptop Acer Swift Go 14 OLED",
         "brand": "Acer",
         "price": 18490000,
-        "image_url": "https://placehold.co/600x400/f8fafc/0f172a?text=Acer+Swift+Go+14+OLED",
+        "image_url": "/assets/images/acer-swift-go-14.jpg",
         "specs": {
             "cpu": "Intel Core Ultra 5 125H",
             "ram": "16GB LPDDR5x",
