@@ -195,7 +195,9 @@ async def cancel_order(
     db: Session = Depends(get_db),
 ):
     oid = _parse_order_uuid(order_id)
-    order = db.get(Order, oid)
+    order = db.execute(
+    select(Order).where(Order.id == oid).with_for_update()
+    ).scalar_one_or_none()
     if not order:
         raise AppException(
             message="Không tìm thấy đơn hàng",
@@ -240,7 +242,9 @@ async def pack_order(
     db: Session = Depends(get_db),
 ):
     oid = _parse_order_uuid(order_id)
-    order = db.get(Order, oid)
+    order = db.execute(
+    select(Order).where(Order.id == oid).with_for_update()
+    ).scalar_one_or_none()
     if not order:
         raise AppException(
             message="Không tìm thấy đơn hàng",
