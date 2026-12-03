@@ -98,7 +98,11 @@ services:
   auth-service:
     build: ./services/auth-service
     container_name: laptop_auth_service
-    env_file: .env
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       AUTH_DB_URL: postgresql://${POSTGRES_USER:-soa_admin}:${POSTGRES_PASSWORD:-soa_secret_123}@auth-db:5432/auth_db
     ports:
@@ -111,7 +115,11 @@ services:
   product-service:
     build: ./services/product-service
     container_name: laptop_product_service
-    env_file: .env
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       PRODUCT_DB_URL: mongodb://${MONGO_USER:-soa_admin}:${MONGO_PASSWORD:-soa_secret_123}@product-db:27017/product_db?authSource=admin
       PRODUCT_DB_NAME: product_db
@@ -125,7 +133,11 @@ services:
   order-service:
     build: ./services/order-service
     container_name: laptop_order_service
-    env_file: .env
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       ORDER_DB_URL: postgresql://${POSTGRES_USER:-soa_admin}:${POSTGRES_PASSWORD:-soa_secret_123}@order-db:5432/order_db
       PRODUCT_SERVICE_URL: http://product-service:8002
@@ -141,7 +153,11 @@ services:
   payment-service:
     build: ./services/payment-service
     container_name: laptop_payment_service
-    env_file: .env
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       PAYMENT_DB_URL: postgresql://${POSTGRES_USER:-soa_admin}:${POSTGRES_PASSWORD:-soa_secret_123}@payment-db:5432/payment_db
       ORDER_SERVICE_URL: http://order-service:8003
@@ -157,7 +173,11 @@ services:
   delivery-service:
     build: ./services/delivery-service
     container_name: laptop_delivery_service
-    env_file: .env
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       DELIVERY_DB_URL: postgresql://${POSTGRES_USER:-soa_admin}:${POSTGRES_PASSWORD:-soa_secret_123}@delivery-db:5432/delivery_db
       ORDER_SERVICE_URL: http://order-service:8003
@@ -174,7 +194,11 @@ services:
   api-gateway:
     build: ./api-gateway
     container_name: laptop_api_gateway
-    env_file: .env
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       AUTH_SERVICE_URL: http://auth-service:8001
       PRODUCT_SERVICE_URL: http://product-service:8002
@@ -224,7 +248,7 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
     depends_on:
       - prometheus
     networks: [soa_network]
